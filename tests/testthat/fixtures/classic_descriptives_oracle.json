@@ -1,0 +1,1227 @@
+{
+  "dataset": "debug.csv",
+  "rowCount": 100,
+  "cases": {
+    "desc_full_unsplit": {
+      "analysis": "Descriptives",
+      "status": "complete",
+      "options": {
+        "associationMatrixUse": "everything",
+        "boxPlot": false,
+        "boxPlotBoxPlot": true,
+        "boxPlotColourPalette": false,
+        "boxPlotJitter": false,
+        "boxPlotOutlierLabel": false,
+        "boxPlotViolin": false,
+        "ciBootstrapSamples": 1000,
+        "coefficientOfVariation": true,
+        "colorPalette": "colorblind",
+        "correlation": true,
+        "correlationPlots": false,
+        "covariance": true,
+        "customHistogramPosition": "stack",
+        "densityPlot": false,
+        "densityPlotCategoricalType": "count",
+        "densityPlotSeparate": "",
+        "densityPlotTransparency": 20.0,
+        "densityPlotType": "density",
+        "descriptivesTableTransposed": false,
+        "distributionAndCorrelationPlotDensity": false,
+        "distributionAndCorrelationPlotHistogramBinWidthType": "sturges",
+        "distributionAndCorrelationPlotHistogramManualNumberOfBins": 30.0,
+        "distributionAndCorrelationPlotRugMarks": false,
+        "distributionPlots": false,
+        "dotPlot": false,
+        "frequencyTables": true,
+        "frequencyTablesMaximumDistinctValues": 10,
+        "heatmapDisplayValue": false,
+        "heatmapDisplayValueRelativeTextSize": 1.0,
+        "heatmapHorizontalAxis": "",
+        "heatmapLegend": false,
+        "heatmapPlot": false,
+        "heatmapStatisticContinuous": "mean",
+        "heatmapStatisticDiscrete": "mode",
+        "heatmapTileWidthHeightRatio": 1.0,
+        "heatmapVerticalAxis": "",
+        "intervalPlot": false,
+        "iqr": true,
+        "kurtosis": true,
+        "likertPlot": false,
+        "likertPlotAdjustableFontSize": "normal",
+        "likertPlotAssumeVariablesSameLevel": false,
+        "mad": true,
+        "madRobust": true,
+        "maximum": true,
+        "meanArithmetic": true,
+        "meanCi": true,
+        "meanCiLevel": 0.95,
+        "meanCiMethod": "oneSampleTTest",
+        "meanGeometric": true,
+        "meanHarmonic": true,
+        "median": true,
+        "minimum": true,
+        "missing": true,
+        "mode": true,
+        "paretoAddCountVariable": "",
+        "paretoPlot": false,
+        "paretoPlotRule": false,
+        "paretoPlotRuleCi": 0.8,
+        "paretoPlotTiltXAxisLabels": false,
+        "paretoShiftAccumulationLine": false,
+        "percentileValues": [
+          10,
+          90
+        ],
+        "percentiles": true,
+        "pieChart": false,
+        "plotHeight": 320,
+        "plotWidth": 480,
+        "qqPlot": false,
+        "qqPlotCi": false,
+        "qqPlotCiLevel": 0.95,
+        "quantilesForEqualGroups": false,
+        "quantilesForEqualGroupsNumber": 4,
+        "quantilesType": "7",
+        "quartiles": true,
+        "range": true,
+        "scatterPlot": false,
+        "scatterPlotGraphTypeAbove": "density",
+        "scatterPlotGraphTypeRight": "density",
+        "scatterPlotLegend": true,
+        "scatterPlotRegressionLine": true,
+        "scatterPlotRegressionLineCi": true,
+        "scatterPlotRegressionLineCiLevel": 0.95,
+        "scatterPlotRegressionLineType": "linear",
+        "sd": true,
+        "sdCi": true,
+        "sdCiLevel": 0.95,
+        "sdCiMethod": "chiSquaredModel",
+        "seMean": true,
+        "shapiroWilkTest": true,
+        "skewness": true,
+        "splitBy": "",
+        "statisticsValuesAreGroupMidpoints": false,
+        "stemAndLeaf": false,
+        "stemAndLeafScale": 1.0,
+        "sum": true,
+        "valid": true,
+        "variables": [
+          "contNormal",
+          "contGamma",
+          "debMiss30",
+          "facGender"
+        ],
+        "variance": true,
+        "varianceCi": true,
+        "varianceCiLevel": 0.95,
+        "varianceCiMethod": "chiSquaredModel"
+      },
+      "tables": {
+        "associationMatrix/collection/associationMatrix_Correlation": {
+          "title": "Correlation",
+          "rows": [
+            {
+              "colnames(x)": "contNormal",
+              "contGamma": -0.05920038595056425,
+              "contNormal": 1.0,
+              "debMiss30": ""
+            },
+            {
+              "colnames(x)": "contGamma",
+              "contGamma": 1.0,
+              "contNormal": -0.05920038595056425,
+              "debMiss30": ""
+            },
+            {
+              "colnames(x)": "debMiss30",
+              "contGamma": "",
+              "contNormal": "",
+              "debMiss30": 1.0
+            }
+          ]
+        },
+        "associationMatrix/collection/associationMatrix_Covariance": {
+          "title": "Covariance",
+          "rows": [
+            {
+              "colnames(x)": "contNormal",
+              "contGamma": -0.0960185736017089,
+              "contNormal": 1.1202393681252965,
+              "debMiss30": ""
+            },
+            {
+              "colnames(x)": "contGamma",
+              "contGamma": 2.348283859733539,
+              "contNormal": -0.0960185736017089,
+              "debMiss30": ""
+            },
+            {
+              "colnames(x)": "debMiss30",
+              "contGamma": "",
+              "contNormal": "",
+              "debMiss30": ""
+            }
+          ]
+        },
+        "stats": {
+          "title": "Descriptive Statistics",
+          "rows": [
+            {
+              ".footnotes": {
+                "MeanGeometric": [
+                  1
+                ],
+                "MeanHarmonic": [
+                  1
+                ],
+                "Mode": [
+                  0
+                ]
+              },
+              "Coefficient of Variation": -5.607531282685022,
+              "IQR": 1.20700853875,
+              "Kurtosis": 1.6424525692191918,
+              "MAD": 0.632817352,
+              "MAD Robust": 0.9382150060751999,
+              "Maximum": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 3.356094448
+              },
+              "MeanArithmetic": -0.18874858754,
+              "MeanCILB": -0.39876081005508346,
+              "MeanCIUB": 0.021263634975083424,
+              "MeanGeometric": "",
+              "MeanHarmonic": "",
+              "Median": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -0.38335354
+              },
+              "Minimum": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -3.023963827
+              },
+              "Missing": 0,
+              "Mode": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -0.6104556342040759
+              },
+              "P-value of Shapiro-Wilk": 0.004930162710415283,
+              "Range": 6.380058275,
+              "SdCILB": 0.9292943941402138,
+              "SdCIUB": 1.2295328996667683,
+              "Shapiro-Wilk": 0.9612354390936366,
+              "Skewness": 0.652976669902465,
+              "Std. Deviation": 1.0584136091931624,
+              "Std. Error of Kurtosis": 0.47833113299481334,
+              "Std. Error of Mean": 0.10584136091931624,
+              "Std. Error of Skewness": 0.24137977904012978,
+              "Sum": -18.874858754,
+              "Valid": 100,
+              "Variable": "contNormal",
+              "Variance": 1.1202393681252965,
+              "VarianceCILB": 0.863588070980427,
+              "VarianceCIUB": 1.5117511513629711,
+              "pc10": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -1.3775367585999998
+              },
+              "pc90": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 0.9740161853000001
+              },
+              "q1": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -0.802879003
+              },
+              "q2": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -0.38335354
+              },
+              "q3": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 0.40412953575
+              }
+            },
+            {
+              ".footnotes": {
+                "Mode": [
+                  0
+                ]
+              },
+              "Coefficient of Variation": 0.7537829204907808,
+              "IQR": 1.8707838952500002,
+              "Kurtosis": 2.9682809987405014,
+              "MAD": 0.9378441640000001,
+              "MAD Robust": 1.3904477575464,
+              "Maximum": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 8.768291675
+              },
+              "MeanArithmetic": 2.03296079621,
+              "MeanCILB": 1.7288971828673618,
+              "MeanCIUB": 2.337024409552638,
+              "MeanGeometric": 1.5282524681993288,
+              "MeanHarmonic": 1.104209024663238,
+              "Median": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 1.6961274775000001
+              },
+              "Minimum": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 0.197333889
+              },
+              "Missing": 0,
+              "Mode": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 1.043479117515601
+              },
+              "P-value of Shapiro-Wilk": 1.3255155311710887e-07,
+              "Range": 8.570957786000001,
+              "SdCILB": 1.3454674587858182,
+              "SdCIUB": 1.7801640862568269,
+              "Shapiro-Wilk": 0.8767497415982077,
+              "Skewness": 1.4705712246757965,
+              "Std. Deviation": 1.5324111262104367,
+              "Std. Error of Kurtosis": 0.47833113299481334,
+              "Std. Error of Mean": 0.15324111262104367,
+              "Std. Error of Skewness": 0.24137977904012978,
+              "Sum": 203.296079621,
+              "Valid": 100,
+              "Variable": "contGamma",
+              "Variance": 2.348283859733539,
+              "VarianceCILB": 1.8102826826515677,
+              "VarianceCIUB": 3.168984173998603,
+              "pc10": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 0.48285091319999995
+              },
+              "pc90": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 4.283883620900001
+              },
+              "q1": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 0.84221991125
+              },
+              "q2": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 1.6961274775000001
+              },
+              "q3": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 2.7130038065
+              }
+            },
+            {
+              ".footnotes": {
+                "MeanGeometric": [
+                  1
+                ],
+                "MeanHarmonic": [
+                  1
+                ]
+              },
+              "Coefficient of Variation": 3.004140357194026,
+              "IQR": 27.14987452675,
+              "Kurtosis": -0.26613575717745386,
+              "MAD": 13.893030399,
+              "MAD Robust": 20.5978068695574,
+              "Maximum": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 64.50668921
+              },
+              "MeanArithmetic": 8.010845837542856,
+              "MeanCILB": 2.2725809654648126,
+              "MeanCIUB": 13.7491107096209,
+              "MeanGeometric": "",
+              "MeanHarmonic": "",
+              "Median": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 8.987223777
+              },
+              "Minimum": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -40.50763657
+              },
+              "Missing": 30,
+              "Mode": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 13.113633152409562
+              },
+              "P-value of Shapiro-Wilk": 0.6912460112809206,
+              "Range": 105.01432578000001,
+              "SdCILB": 20.634361185638518,
+              "SdCIUB": 28.87658773071425,
+              "Shapiro-Wilk": 0.9870870543530129,
+              "Skewness": 0.030226769548951853,
+              "Std. Deviation": 24.06570527582227,
+              "Std. Error of Kurtosis": 0.5662651209766117,
+              "Std. Error of Mean": 2.876401944947243,
+              "Std. Error of Skewness": 0.2867504643137431,
+              "Sum": 560.759208628,
+              "Valid": 70,
+              "Variable": "debMiss30",
+              "Variance": 579.1581704227399,
+              "VarianceCILB": 425.7768615393854,
+              "VarianceCIUB": 833.8573189696367,
+              "pc10": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -26.052096386
+              },
+              "pc90": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 39.04805516900001
+              },
+              "q1": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -5.88688634175
+              },
+              "q2": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 8.987223777
+              },
+              "q3": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 21.262988185
+              }
+            },
+            {
+              ".footnotes": {
+                "Mode": [
+                  0
+                ]
+              },
+              "Coefficient of Variation": null,
+              "IQR": null,
+              "Kurtosis": null,
+              "MAD": null,
+              "MAD Robust": null,
+              "Maximum": {
+                "format": null,
+                "type": "string",
+                "value": ""
+              },
+              "MeanArithmetic": null,
+              "MeanCILB": "",
+              "MeanCIUB": "",
+              "MeanGeometric": null,
+              "MeanHarmonic": null,
+              "Median": null,
+              "Minimum": {
+                "format": null,
+                "type": "string",
+                "value": ""
+              },
+              "Missing": 0,
+              "Mode": {
+                "format": null,
+                "type": "string",
+                "value": "f"
+              },
+              "P-value of Shapiro-Wilk": null,
+              "Range": null,
+              "SdCILB": "",
+              "SdCIUB": "",
+              "Shapiro-Wilk": null,
+              "Skewness": null,
+              "Std. Deviation": null,
+              "Std. Error of Kurtosis": null,
+              "Std. Error of Mean": null,
+              "Std. Error of Skewness": null,
+              "Sum": null,
+              "Valid": 100,
+              "Variable": "facGender",
+              "Variance": null,
+              "VarianceCILB": "",
+              "VarianceCIUB": "",
+              "pc10": {
+                "format": null,
+                "type": "string",
+                "value": ""
+              },
+              "pc90": {
+                "format": null,
+                "type": "string",
+                "value": ""
+              },
+              "q1": {
+                "format": null,
+                "type": "string",
+                "value": ""
+              },
+              "q2": {
+                "format": null,
+                "type": "string",
+                "value": ""
+              },
+              "q3": {
+                "format": null,
+                "type": "string",
+                "value": ""
+              }
+            }
+          ]
+        },
+        "tables/collection/tables_facGender": {
+          "title": "Frequencies for facGender",
+          "rows": [
+            {
+              "Cumulative Percent": 50.0,
+              "Frequency": 50.0,
+              "Level": "f",
+              "Percent": 50.0,
+              "Valid Percent": 50.0
+            },
+            {
+              "Cumulative Percent": 100.0,
+              "Frequency": 50.0,
+              "Level": "m",
+              "Percent": 50.0,
+              "Valid Percent": 50.0
+            },
+            {
+              "Cumulative Percent": "",
+              "Frequency": 0,
+              "Level": "Missing",
+              "Percent": 0.0,
+              "Valid Percent": ""
+            },
+            {
+              "Cumulative Percent": "",
+              "Frequency": 100,
+              "Level": "Total",
+              "Percent": 100.0,
+              "Valid Percent": ""
+            }
+          ]
+        }
+      }
+    },
+    "desc_split_gender": {
+      "analysis": "Descriptives",
+      "status": "complete",
+      "options": {
+        "associationMatrixUse": "everything",
+        "boxPlot": false,
+        "boxPlotBoxPlot": true,
+        "boxPlotColourPalette": false,
+        "boxPlotJitter": false,
+        "boxPlotOutlierLabel": false,
+        "boxPlotViolin": false,
+        "ciBootstrapSamples": 1000,
+        "coefficientOfVariation": true,
+        "colorPalette": "colorblind",
+        "correlation": true,
+        "correlationPlots": false,
+        "covariance": true,
+        "customHistogramPosition": "stack",
+        "densityPlot": false,
+        "densityPlotCategoricalType": "count",
+        "densityPlotSeparate": "",
+        "densityPlotTransparency": 20.0,
+        "densityPlotType": "density",
+        "descriptivesTableTransposed": false,
+        "distributionAndCorrelationPlotDensity": false,
+        "distributionAndCorrelationPlotHistogramBinWidthType": "sturges",
+        "distributionAndCorrelationPlotHistogramManualNumberOfBins": 30.0,
+        "distributionAndCorrelationPlotRugMarks": false,
+        "distributionPlots": false,
+        "dotPlot": false,
+        "frequencyTables": true,
+        "frequencyTablesMaximumDistinctValues": 10,
+        "heatmapDisplayValue": false,
+        "heatmapDisplayValueRelativeTextSize": 1.0,
+        "heatmapHorizontalAxis": "",
+        "heatmapLegend": false,
+        "heatmapPlot": false,
+        "heatmapStatisticContinuous": "mean",
+        "heatmapStatisticDiscrete": "mode",
+        "heatmapTileWidthHeightRatio": 1.0,
+        "heatmapVerticalAxis": "",
+        "intervalPlot": false,
+        "iqr": true,
+        "kurtosis": true,
+        "likertPlot": false,
+        "likertPlotAdjustableFontSize": "normal",
+        "likertPlotAssumeVariablesSameLevel": false,
+        "mad": true,
+        "madRobust": true,
+        "maximum": true,
+        "meanArithmetic": true,
+        "meanCi": true,
+        "meanCiLevel": 0.95,
+        "meanCiMethod": "oneSampleTTest",
+        "meanGeometric": true,
+        "meanHarmonic": true,
+        "median": true,
+        "minimum": true,
+        "missing": true,
+        "mode": true,
+        "paretoAddCountVariable": "",
+        "paretoPlot": false,
+        "paretoPlotRule": false,
+        "paretoPlotRuleCi": 0.8,
+        "paretoPlotTiltXAxisLabels": false,
+        "paretoShiftAccumulationLine": false,
+        "percentileValues": [
+          10.0,
+          90.0
+        ],
+        "percentiles": true,
+        "pieChart": false,
+        "plotHeight": 320,
+        "plotWidth": 480,
+        "qqPlot": false,
+        "qqPlotCi": false,
+        "qqPlotCiLevel": 0.95,
+        "quantilesForEqualGroups": false,
+        "quantilesForEqualGroupsNumber": 4,
+        "quantilesType": "7",
+        "quartiles": true,
+        "range": true,
+        "scatterPlot": false,
+        "scatterPlotGraphTypeAbove": "density",
+        "scatterPlotGraphTypeRight": "density",
+        "scatterPlotLegend": true,
+        "scatterPlotRegressionLine": true,
+        "scatterPlotRegressionLineCi": true,
+        "scatterPlotRegressionLineCiLevel": 0.95,
+        "scatterPlotRegressionLineType": "linear",
+        "sd": true,
+        "sdCi": true,
+        "sdCiLevel": 0.95,
+        "sdCiMethod": "chiSquaredModel",
+        "seMean": true,
+        "shapiroWilkTest": true,
+        "skewness": true,
+        "splitBy": "facGender",
+        "statisticsValuesAreGroupMidpoints": false,
+        "stemAndLeaf": false,
+        "stemAndLeafScale": 1.0,
+        "sum": true,
+        "valid": true,
+        "variables": [
+          "contNormal",
+          "contGamma",
+          "debMiss30"
+        ],
+        "variance": true,
+        "varianceCi": true,
+        "varianceCiLevel": 0.95,
+        "varianceCiMethod": "chiSquaredModel"
+      },
+      "tables": {
+        "associationMatrix/collection/associationMatrix_Correlation/collection/associationMatrix_Correlation_Correlation_f": {
+          "title": "f",
+          "rows": [
+            {
+              "colnames(x)": "contNormal",
+              "contGamma": 0.09629195870919958,
+              "contNormal": 1.0,
+              "debMiss30": ""
+            },
+            {
+              "colnames(x)": "contGamma",
+              "contGamma": 1.0,
+              "contNormal": 0.09629195870919958,
+              "debMiss30": ""
+            },
+            {
+              "colnames(x)": "debMiss30",
+              "contGamma": "",
+              "contNormal": "",
+              "debMiss30": 1.0
+            }
+          ]
+        },
+        "associationMatrix/collection/associationMatrix_Correlation/collection/associationMatrix_Correlation_Correlation_m": {
+          "title": "m",
+          "rows": [
+            {
+              "colnames(x)": "contNormal",
+              "contGamma": -0.20133631303072463,
+              "contNormal": 1.0,
+              "debMiss30": ""
+            },
+            {
+              "colnames(x)": "contGamma",
+              "contGamma": 1.0,
+              "contNormal": -0.20133631303072463,
+              "debMiss30": ""
+            },
+            {
+              "colnames(x)": "debMiss30",
+              "contGamma": "",
+              "contNormal": "",
+              "debMiss30": 1.0
+            }
+          ]
+        },
+        "associationMatrix/collection/associationMatrix_Covariance/collection/associationMatrix_Covariance_Covariance_f": {
+          "title": "f",
+          "rows": [
+            {
+              "colnames(x)": "contNormal",
+              "contGamma": 0.11061830107707442,
+              "contNormal": 0.861850480490949,
+              "debMiss30": ""
+            },
+            {
+              "colnames(x)": "contGamma",
+              "contGamma": 1.5312355319669115,
+              "contNormal": 0.11061830107707442,
+              "debMiss30": ""
+            },
+            {
+              "colnames(x)": "debMiss30",
+              "contGamma": "",
+              "contNormal": "",
+              "debMiss30": ""
+            }
+          ]
+        },
+        "associationMatrix/collection/associationMatrix_Covariance/collection/associationMatrix_Covariance_Covariance_m": {
+          "title": "m",
+          "rows": [
+            {
+              "colnames(x)": "contNormal",
+              "contGamma": -0.4043016537972342,
+              "contNormal": 1.29110986333965,
+              "debMiss30": ""
+            },
+            {
+              "colnames(x)": "contGamma",
+              "contGamma": 3.123227457633369,
+              "contNormal": -0.4043016537972342,
+              "debMiss30": ""
+            },
+            {
+              "colnames(x)": "debMiss30",
+              "contGamma": "",
+              "contNormal": "",
+              "debMiss30": ""
+            }
+          ]
+        },
+        "stats": {
+          "title": "Descriptive Statistics",
+          "rows": [
+            {
+              ".footnotes": {
+                "MeanGeometric": [
+                  1
+                ],
+                "MeanHarmonic": [
+                  1
+                ]
+              },
+              "Coefficient of Variation": -2.203487853576974,
+              "IQR": 0.7633202035000001,
+              "Kurtosis": 3.384885928329239,
+              "Level": "f",
+              "MAD": 0.3931589095,
+              "MAD Robust": 0.5828973992247,
+              "Maximum": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 2.958797116
+              },
+              "MeanArithmetic": -0.42131343004,
+              "MeanCILB": -0.6851501458985338,
+              "MeanCIUB": -0.15747671418146614,
+              "MeanGeometric": "",
+              "MeanHarmonic": "",
+              "Median": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -0.4570769135
+              },
+              "Minimum": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -3.023963827
+              },
+              "Missing": 0,
+              "Mode": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -0.5865618289889558
+              },
+              "P-value of Shapiro-Wilk": 0.012695526588938213,
+              "Range": 5.982760943000001,
+              "SdCILB": 0.7754898678971673,
+              "SdCIUB": 1.1568591520040876,
+              "Shapiro-Wilk": 0.9393468316402878,
+              "Skewness": 0.474166668076237,
+              "Std. Deviation": 0.9283590256419921,
+              "Std. Error of Kurtosis": 0.661908374514148,
+              "Std. Error of Mean": 0.1312897924814377,
+              "Std. Error of Skewness": 0.33660070854935886,
+              "Sum": -21.065671502,
+              "Valid": 50,
+              "Variable": "contNormal",
+              "Variance": 0.861850480490949,
+              "VarianceCILB": 0.601384535211166,
+              "VarianceCIUB": 1.3383230975756166,
+              "pc10": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -1.4651523914999998
+              },
+              "pc90": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 0.5497045228
+              },
+              "q1": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -0.767856473
+              },
+              "q2": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -0.4570769135
+              },
+              "q3": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -0.0045362695000000005
+              }
+            },
+            {
+              ".footnotes": {
+                "MeanGeometric": [
+                  1
+                ],
+                "MeanHarmonic": [
+                  1
+                ]
+              },
+              "Coefficient of Variation": 25.932616907662396,
+              "IQR": 1.36446488275,
+              "Kurtosis": 0.7425472686926069,
+              "Level": "m",
+              "MAD": 0.763435256,
+              "MAD Robust": 1.1318691105455998,
+              "Maximum": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 3.356094448
+              },
+              "MeanArithmetic": 0.043816254959999995,
+              "MeanCILB": -0.27910814985903376,
+              "MeanCIUB": 0.36674065977903375,
+              "MeanGeometric": "",
+              "MeanHarmonic": "",
+              "Median": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 0.13784930750000002
+              },
+              "Minimum": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -2.336742886
+              },
+              "Missing": 0,
+              "Mode": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 0.3540045079477312
+              },
+              "P-value of Shapiro-Wilk": 0.17690155484840536,
+              "Range": 5.692837334,
+              "SdCILB": 0.949165104708772,
+              "SdCIUB": 1.415944145244289,
+              "Shapiro-Wilk": 0.9671560171133569,
+              "Skewness": 0.6172063533933212,
+              "Std. Deviation": 1.1362701542061422,
+              "Std. Error of Kurtosis": 0.661908374514148,
+              "Std. Error of Mean": 0.16069286625980944,
+              "Std. Error of Skewness": 0.33660070854935886,
+              "Sum": 2.1908127479999995,
+              "Valid": 50,
+              "Variable": "contNormal",
+              "Variance": 1.29110986333965,
+              "VarianceCILB": 0.9009143959968142,
+              "VarianceCIUB": 2.00489782245158,
+              "pc10": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -1.3537450359
+              },
+              "pc90": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 1.4266310714000003
+              },
+              "q1": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -0.80497093425
+              },
+              "q2": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 0.13784930750000002
+              },
+              "q3": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 0.5594939485
+              }
+            },
+            {
+              "Coefficient of Variation": 0.6788154202320501,
+              "IQR": 1.54374549425,
+              "Kurtosis": 0.35753746738071346,
+              "Level": "f",
+              "MAD": 0.8704692704999999,
+              "MAD Robust": 1.2905577404432997,
+              "Maximum": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 5.157894077
+              },
+              "MeanArithmetic": 1.8229270936,
+              "MeanCILB": 1.4712530885120803,
+              "MeanCIUB": 2.1746010986879196,
+              "MeanGeometric": 1.4045461685275635,
+              "MeanHarmonic": 1.0123193246785194,
+              "Median": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 1.6712932839999999
+              },
+              "Minimum": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 0.197333889
+              },
+              "Missing": 0,
+              "Mode": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 1.4992996008382642
+              },
+              "P-value of Shapiro-Wilk": 0.0014851136618942587,
+              "Range": 4.960560188,
+              "SdCILB": 1.0336682173330554,
+              "SdCIUB": 1.5420040762106562,
+              "Shapiro-Wilk": 0.9143726303194996,
+              "Skewness": 0.9330922930454881,
+              "Std. Deviation": 1.2374310210944737,
+              "Std. Error of Kurtosis": 0.661908374514148,
+              "Std. Error of Mean": 0.1749991732532992,
+              "Std. Error of Skewness": 0.33660070854935886,
+              "Sum": 91.14635468,
+              "Valid": 50,
+              "Variable": "contGamma",
+              "Variance": 1.5312355319669115,
+              "VarianceCILB": 1.0684699835244964,
+              "VarianceCIUB": 2.3777765710502794,
+              "pc10": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 0.4411455137
+              },
+              "pc90": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 3.9793063727
+              },
+              "q1": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 0.7909525482499999
+              },
+              "q2": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 1.6712932839999999
+              },
+              "q3": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 2.3346980425
+              }
+            },
+            {
+              "Coefficient of Variation": 0.7879045321295907,
+              "IQR": 2.0656553982500006,
+              "Kurtosis": 2.583809673265173,
+              "Level": "m",
+              "MAD": 0.946942916,
+              "MAD Robust": 1.4039375672616,
+              "Maximum": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 8.768291675
+              },
+              "MeanArithmetic": 2.24299449882,
+              "MeanCILB": 1.7407431920377634,
+              "MeanCIUB": 2.745245805602236,
+              "MeanGeometric": 1.6628542791197725,
+              "MeanHarmonic": 1.214446063188022,
+              "Median": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 1.756033225
+              },
+              "Minimum": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 0.302480929
+              },
+              "Missing": 0,
+              "Mode": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 1.0261351411326944
+              },
+              "P-value of Shapiro-Wilk": 3.635034483602049e-05,
+              "Range": 8.465810746,
+              "SdCILB": 1.4762570034285012,
+              "SdCIUB": 2.2022485345390153,
+              "Shapiro-Wilk": 0.8633732423437085,
+              "Skewness": 1.4677981299686205,
+              "Std. Deviation": 1.7672655311620178,
+              "Std. Error of Kurtosis": 0.661908374514148,
+              "Std. Error of Mean": 0.2499290882483817,
+              "Std. Error of Skewness": 0.33660070854935886,
+              "Sum": 112.149724941,
+              "Valid": 50,
+              "Variable": "contGamma",
+              "Variance": 3.123227457633369,
+              "VarianceCILB": 2.1793347401716976,
+              "VarianceCIUB": 4.849898607879241,
+              "pc10": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 0.6341768093000001
+              },
+              "pc90": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 4.9516848061
+              },
+              "q1": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 0.880742797
+              },
+              "q2": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 1.756033225
+              },
+              "q3": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 2.9463981952500005
+              }
+            },
+            {
+              ".footnotes": {
+                "MeanGeometric": [
+                  1
+                ],
+                "MeanHarmonic": [
+                  1
+                ]
+              },
+              "Coefficient of Variation": 2.9600258537269646,
+              "IQR": 29.410188311249996,
+              "Kurtosis": -0.6054764484640831,
+              "Level": "f",
+              "MAD": 15.963904249,
+              "MAD Robust": 23.668084439567398,
+              "Maximum": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 64.50668921
+              },
+              "MeanArithmetic": 9.375772922166666,
+              "MeanCILB": -0.014332358842327822,
+              "MeanCIUB": 18.76587820317566,
+              "MeanGeometric": "",
+              "MeanHarmonic": "",
+              "Median": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 11.058097627
+              },
+              "Minimum": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -40.50763657
+              },
+              "Missing": 14,
+              "Mode": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 14.597021608913238
+              },
+              "P-value of Shapiro-Wilk": 0.552654600661813,
+              "Range": 105.01432578000001,
+              "SdCILB": 22.509566090999076,
+              "SdCIUB": 36.20145631375975,
+              "Shapiro-Wilk": 0.9742585151771398,
+              "Skewness": -0.006211911600703719,
+              "Std. Deviation": 27.752530248286543,
+              "Std. Error of Kurtosis": 0.7680761066322503,
+              "Std. Error of Mean": 4.6254217080477575,
+              "Std. Error of Skewness": 0.39254393680967287,
+              "Sum": 337.52782519799996,
+              "Valid": 36,
+              "Variable": "debMiss30",
+              "Variance": 770.2029351820596,
+              "VarianceCILB": 506.6805656050555,
+              "VarianceCIUB": 1310.5454392370555,
+              "pc10": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -26.696055735
+              },
+              "pc90": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 47.954541344999996
+              },
+              "q1": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -7.11328235375
+              },
+              "q2": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 11.058097627
+              },
+              "q3": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 22.296905957499998
+              }
+            },
+            {
+              ".footnotes": {
+                "MeanGeometric": [
+                  1
+                ],
+                "MeanHarmonic": [
+                  1
+                ]
+              },
+              "Coefficient of Variation": 3.0074662008404225,
+              "IQR": 24.3455886805,
+              "Kurtosis": -0.039851879793404876,
+              "Level": "m",
+              "MAD": 12.196410546,
+              "MAD Robust": 18.0823982754996,
+              "Maximum": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 45.18686658
+              },
+              "MeanArithmetic": 6.565628924411765,
+              "MeanCILB": -0.3240437629166817,
+              "MeanCIUB": 13.455301611740213,
+              "MeanGeometric": "",
+              "MeanHarmonic": "",
+              "Median": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 5.0149748555
+              },
+              "Minimum": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -37.34994081
+              },
+              "Missing": 16,
+              "Mode": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 3.3487579116907753
+              },
+              "P-value of Shapiro-Wilk": 0.9417048281140634,
+              "Range": 82.53680739,
+              "SdCILB": 15.92658589818987,
+              "SdCIUB": 25.99109801871615,
+              "Shapiro-Wilk": 0.986513562760642,
+              "Skewness": -0.091831274114392,
+              "Std. Deviation": 19.74590707742864,
+              "Std. Error of Kurtosis": 0.7878980354917134,
+              "Std. Error of Mean": 3.386395126134463,
+              "Std. Error of Skewness": 0.40305302064584186,
+              "Sum": 223.23138343,
+              "Valid": 34,
+              "Variable": "debMiss30",
+              "Variance": 389.9008463104464,
+              "VarianceCILB": 253.65613837242043,
+              "VarianceCIUB": 675.5371762185107,
+              "pc10": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -14.667387460999999
+              },
+              "pc90": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 30.081529953999997
+              },
+              "q1": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": -5.621055533000001
+              },
+              "q2": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 5.0149748555
+              },
+              "q3": {
+                "format": "sf:4;dp:3",
+                "type": "number",
+                "value": 18.7245331475
+              }
+            }
+          ]
+        },
+        "tables/collection/tables_dummy": {
+          "title": "Frequencies",
+          "rows": []
+        }
+      }
+    }
+  }
+}

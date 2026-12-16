@@ -1,0 +1,23 @@
+Package: jaspDescriptivesNg
+Type: Package
+Title: NEO JASP Descriptives Module (R NG SDK)
+Version: 0.1.0
+Authors@R: person("JASP", "Team", email = "info@jasp-stats.org", role = c("aut", "cre"))
+Description: R Next-Generation port of Classic jaspDescriptives main Descriptives
+    analysis with exact statistical parity, automatic content-addressed step caching,
+    and interactive theme-free Vega-Lite v6 plots via jaspGraphsNg.
+License: GPL (>= 2)
+Encoding: UTF-8
+Imports:
+    jaspGraphsNg,
+    jaspNg,
+    stats
+Suggests:
+    arrow,
+    jsonlite,
+    testthat
+Config/testthat/edition: 3
+URL: https://github.com/RensDofferhoff/jaspDescriptivesNg
+Remotes:
+    RensDofferhoff/jaspNg,
+    RensDofferhoff/jaspGraphsNg
