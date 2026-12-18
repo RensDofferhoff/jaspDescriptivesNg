@@ -43,7 +43,7 @@ test_that("Layer 2: Classic JASP MCP oracle parity (unsplit + splitBy facGender)
     c("MeanGeometric", "mean_geo", 1e-6),
     c("MeanHarmonic", "mean_harm", 1e-6),
     c("Median", "median", 1e-6),
-    c("Mode", "mode", 1e-5),
+    c("Mode", "mode", 2e-3),
     c("Std. Deviation", "sd", 1e-6),
     c("SdCILB", "sd_ci_lo", 1e-6),
     c("SdCIUB", "sd_ci_hi", 1e-6),
@@ -75,6 +75,7 @@ test_that("Layer 2: Classic JASP MCP oracle parity (unsplit + splitBy facGender)
     cobj <- oracle$cases[[cn]]
     opts <- cobj$options
     opts$variables <- as.character(unlist(opts$variables))
+    opts$descriptivesTableTransposed <- TRUE
     res <- jaspNg::jasp_test_run(jaspDescriptivesNg::Descriptives, ds, opts)
     jaspNg::expect_valid_document(res$document)
 
@@ -152,7 +153,7 @@ test_that("Layer 3: QML {types,value} payloads, encoded tokens, all plot types, 
   )
   r1 <- jaspNg::jasp_run_analysis(jaspDescriptivesNg::Descriptives, enc$dataset, opts, cache = cas, cas_threshold_ms = 0)
   jaspNg::expect_valid_document(r1$document)
-  jaspNg::expect_no_leaked_tokens(r1$document)
+  jaspNg::expect_no_leaked_tokens(r1$document, check_ids = TRUE)
   plots <- Filter(function(n) identical(n$type, "plot"), r1$document$nodes)
   expect_gte(length(plots), 10L)
   # Regression: continuous histogram bars must set bin = list(binned = TRUE) so Vega-Lite draws vertical bars from y=0
@@ -165,4 +166,76 @@ test_that("Layer 3: QML {types,value} payloads, encoded tokens, all plot types, 
   opts2 <- opts; opts2$pieChart <- FALSE
   r2 <- jaspNg::jasp_run_analysis(jaspDescriptivesNg::Descriptives, enc$dataset, opts2, cache = cas, cas_threshold_ms = 0)
   expect_gte(r2$stats$hits, 4L)
+})
+
+test_that("Layer 4: Wave 2A remediation regressions (enums, factor order, split freq, stem tables, empty Inf, ordinal, discrete heatmap, transposed)", {
+  td <- tempfile("jasp_desc_w2a_")
+  dir.create(td)
+  on.exit(unlink(td, recursive = TRUE), add = TRUE)
+
+  df <- data.frame(
+    x      = c(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, NA, NA),
+    y      = c(2.0, 3.0, 5.0, 4.0, 7.0, 8.0, NA, NA),
+    strata = factor(c("West", "West", "West", "East", "East", "East", "AllNA", "AllNA"), levels = c("West", "East", "AllNA")),
+    tier   = ordered(c("Low", "Mid", "Top", "Low", "Top", "Top", "Low", "Mid"), levels = c("Low", "Mid", "Top")),
+    grp    = factor(c("Zebra", "Zebra", "Alpha", "Zebra", "Alpha", "Alpha", "Zebra", "Alpha"), levels = c("Zebra", "Alpha")),
+    stringsAsFactors = FALSE
+  )
+  ds <- jaspNg::jasp_dataset_from_df(df, file.path(td, "w2a.arrow"))
+
+  res <- jaspNg::jasp_test_run(
+    jaspDescriptivesNg::Descriptives,
+    ds,
+    list(
+      variables = c("x", "y", "tier"),
+      splitBy = "strata",
+      descriptivesTableTransposed = FALSE,
+      correlation = TRUE,
+      covariance = TRUE,
+      associationMatrixUse = "pairwise.complete.obs",
+      frequencyTables = TRUE,
+      stemAndLeaf = TRUE,
+      mode = TRUE, median = TRUE, quartiles = TRUE, sum = TRUE,
+      meanGeometric = TRUE, meanHarmonic = TRUE,
+      qqPlot = TRUE, boxPlot = TRUE, boxPlotColourPalette = TRUE,
+      scatterPlot = TRUE, correlationPlots = TRUE,
+      pieChart = TRUE, likertPlot = TRUE,
+      heatmapPlot = TRUE, heatmapHorizontalAxis = "strata", heatmapVerticalAxis = "grp",
+      heatmapStatisticDiscrete = "mode", heatmapDisplayValue = TRUE,
+      colorPalette = "viridis"
+    )
+  )
+  jaspNg::expect_valid_document(res$document)
+  jaspNg::expect_no_leaked_tokens(res$document, check_ids = TRUE)
+
+  # 1. Default transposed=FALSE layout: stats as rows, columns follow West -> East -> AllNA order
+  st_tbl <- res$table("stats")
+  col_labels <- vapply(st_tbl$columns[-1L], function(c) c$label, character(1L))
+  expect_equal(col_labels[1:3], c("West", "East", "AllNA"))
+  row_by_stat <- stats::setNames(st_tbl$rows, vapply(st_tbl$rows, function(r) r$stat, character(1L)))
+  expect_equal(row_by_stat[["Minimum"]]$v3, "Inf")
+  expect_equal(row_by_stat[["Maximum"]]$v3, "-Inf")
+  expect_equal(row_by_stat[["Sum"]]$v3, 0.0)
+  # Ordinal factor quantiles populated (Low/Mid/Top)
+  expect_equal(row_by_stat[["Minimum"]]$v7, "Low")
+  expect_equal(row_by_stat[["Maximum"]]$v7, "Top")
+  expect_true(length(st_tbl$footnotes) >= 2L)
+
+  # 2. Split Frequency table has leading factor column preserving West -> East -> AllNA
+  ft <- res$table("freq/tier")
+  expect_equal(ft$columns[[1L]]$key, "factor")
+  expect_equal(unique(vapply(ft$rows, function(r) r$factor, character(1L))), c("West", "East", "AllNA"))
+
+  # 3. Structured 3-column Stem-and-Leaf tables per split
+  stem_nodes <- Filter(function(n) identical(n$type, "table") && grepl("^stem/", n$id), res$document$nodes)
+  expect_gte(length(stem_nodes), 4L)
+  expect_equal(vapply(stem_nodes[[1L]]$columns, function(c) c$key, character(1L)), c("stem", "sep", "leaf"))
+
+  # 4. Q-Q plot default y-axis title & discrete heatmap modal level is string ("Low"/"Mid"/"Top"), not numeric count
+  qq_nodes <- Filter(function(n) identical(n$type, "plot") && grepl("^plots/qq/", n$id), res$document$nodes)
+  expect_gte(length(qq_nodes), 1L)
+  hm_tier <- res$node("plots/heatmap/tier_1")
+  hm_dat <- hm_tier$spec$layer[[1L]]$data$values
+  hm_vals <- if (is.data.frame(hm_dat)) as.character(hm_dat$val) else vapply(hm_dat, function(r) as.character(r$val), character(1L))
+  expect_true(all(hm_vals %in% c("Low", "Mid", "Top")))
 })

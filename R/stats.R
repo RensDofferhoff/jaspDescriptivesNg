@@ -8,12 +8,12 @@
 .make_fn_d <- function(texts) {
   if (is.null(texts) || length(texts) == 0L) return(NULL)
   texts <- as.character(unlist(texts, use.names = FALSE))
-  texts <- texts[nzchar(texts)]
+  texts <- unique(texts[nzchar(texts)])
   if (length(texts) == 0L) return(NULL)
   lapply(seq_along(texts), function(i) jaspNg::jasp_footnote(paste0("fn", i), texts[i]))
 }
 
-#' Continuous mode via KDE peak (matches Classic `.descriptivesComputeModeContinuous`).
+#' Continuous mode via KDE peak (exact grid argmax — avoids Classic off-by-1 diff bug).
 .mode_continuous <- function(x) {
   x <- x[is.finite(x)]
   n <- length(x)
@@ -22,24 +22,28 @@
   if (stats::sd(x) == 0) return(x[1L])
   bw <- stats::bw.nrd0(x)
   if (!is.finite(bw) || bw <= 0) return(x[1L])
-  grid_n <- 32768L
-  fn <- stats::density(x, bw = bw, n = grid_n)
-  z <- seq_len(grid_n - 1L)
-  re <- z[diff(fn$y) > 0]
-  if (length(re) == 0L) return(as.numeric(fn$x[which.max(fn$y)]))
-  z2 <- seq_along(re)
-  se <- z2[diff(re) > 1L]
-  posic <- re[se]
-  if (re[length(re)] < (grid_n - 1L)) posic <- c(posic, re[length(re)])
-  if (length(posic) == 0L) return(as.numeric(fn$x[which.max(fn$y)]))
-  as.numeric(fn$x[posic[which.max(fn$y[posic])]])
+  fn <- stats::density(x, bw = bw, n = 32768L)
+  as.numeric(fn$x[which.max(fn$y)])
 }
 
-#' Discrete mode (most frequent non-NA value; smallest/first tie).
-.mode_discrete <- function(vals) {
-  vals <- vals[!is.na(vals)]
-  if (length(vals) == 0L) return(list(value = NA_character_, multi = FALSE))
-  tbl <- table(vals)
+#' Discrete mode (most frequent non-NA value; first tie in dataset factor level order).
+.mode_discrete <- function(vals, levels_order = NULL) {
+  lvls <- if (!is.null(levels_order) && length(levels_order) > 0L) {
+    as.character(levels_order)
+  } else {
+    jaspNg::jasp_factor_levels(vals)
+  }
+  ch <- as.character(vals)
+  ch <- ch[!is.na(ch) & nzchar(ch)]
+  if (length(ch) == 0L) return(list(value = NA_character_, multi = FALSE))
+  if (length(lvls) > 0L) {
+    extra <- setdiff(unique(ch), lvls)
+    lvls_all <- c(lvls, extra)
+    tbl <- table(factor(ch, levels = lvls_all))
+    tbl <- tbl[tbl > 0L]
+  } else {
+    tbl <- table(ch)
+  }
   mx <- max(tbl)
   winners <- names(tbl)[tbl == mx]
   list(value = winners[1L], multi = length(winners) > 1L)
@@ -129,24 +133,75 @@
 }
 
 .compute_var_descriptives <- jaspNg::jasp_step(cache = "auto") %jasp%
-  function(raw_vec, is_numeric_var, quantiles_type = 7L,
+  function(raw_vec, is_numeric_var, is_ordered_var = FALSE, factor_levels = NULL,
+           quantiles_type = 7L,
            want_mode = FALSE, want_mean_ci = FALSE, mean_ci_level = 0.95, mean_ci_method = "oneSampleTTest",
            want_sd_ci = FALSE, sd_ci_level = 0.95, sd_ci_method = "chiSquaredModel",
            want_var_ci = FALSE, var_ci_level = 0.95, var_ci_method = "chiSquaredModel",
            ci_boot_samples = 1000L,
            want_shapiro = FALSE, want_eq_groups = FALSE, eq_groups_n = 4L,
-           percentile_vals = numeric(0)) {
+           percentile_vals = numeric(0),
+           want_any_quantile = FALSE) {
     n_tot <- length(raw_vec)
+    qtype <- max(1L, min(9L, as.integer(quantiles_type)))
+
     if (!isTRUE(is_numeric_var)) {
-      valid_vals <- raw_vec[!is.na(raw_vec) & nzchar(as.character(raw_vec))]
+      lvls <- if (!is.null(factor_levels) && length(factor_levels) > 0L) {
+        as.character(factor_levels)
+      } else {
+        jaspNg::jasp_factor_levels(raw_vec)
+      }
+      ch <- as.character(raw_vec)
+      ok <- !is.na(ch) & nzchar(ch)
+      valid_vals <- ch[ok]
       n_valid <- length(valid_vals)
       n_miss <- n_tot - n_valid
-      md <- if (isTRUE(want_mode)) .mode_discrete(valid_vals) else list(value = NA_character_, multi = FALSE)
+      md <- if (isTRUE(want_mode)) .mode_discrete(valid_vals, levels_order = lvls) else list(value = NA_character_, multi = FALSE)
+
+      ord_min <- NA_character_; ord_max <- NA_character_
+      ord_q25 <- NA_character_; ord_q50 <- NA_character_; ord_q75 <- NA_character_
+      ord_eq <- list(); ord_pct <- list()
+      ord_qtype_fn <- FALSE
+
+      if (isTRUE(is_ordered_var) && n_valid > 0L && length(lvls) > 0L) {
+        eff_qtype <- if (qtype %in% c(1L, 3L)) qtype else 3L
+        ord_qtype_fn <- isTRUE(want_any_quantile) && !(qtype %in% c(1L, 3L))
+        ranks <- match(valid_vals, lvls)
+        ranks <- ranks[!is.na(ranks)]
+        if (length(ranks) > 0L) {
+          ord_min <- lvls[min(ranks)]
+          ord_max <- lvls[max(ranks)]
+          qr <- as.integer(round(stats::quantile(ranks, probs = c(0.25, 0.50, 0.75), type = eff_qtype, names = FALSE)))
+          qr <- pmax(1L, pmin(length(lvls), qr))
+          ord_q25 <- lvls[qr[1L]]
+          ord_q50 <- lvls[qr[2L]]
+          ord_q75 <- lvls[qr[3L]]
+          if (isTRUE(want_eq_groups) && eq_groups_n >= 2L) {
+            probs <- seq_len(eq_groups_n - 1L) / eq_groups_n
+            eqr <- pmax(1L, pmin(length(lvls), as.integer(round(stats::quantile(ranks, probs = probs, type = eff_qtype, names = FALSE)))))
+            ord_eq <- as.list(lvls[eqr])
+            names(ord_eq) <- sprintf("eq_%g", round(probs * 100, 4))
+          }
+          if (length(percentile_vals) > 0L) {
+            pv <- sort(unique(as.numeric(percentile_vals)))
+            pv <- pv[is.finite(pv) & pv >= 0 & pv <= 100]
+            if (length(pv) > 0L) {
+              pcr <- pmax(1L, pmin(length(lvls), as.integer(round(stats::quantile(ranks, probs = pv / 100, type = eff_qtype, names = FALSE)))))
+              ord_pct <- as.list(lvls[pcr])
+              names(ord_pct) <- sprintf("pc%g", pv)
+            }
+          }
+        }
+      }
+
       return(list(
-        is_numeric = FALSE,
+        is_numeric = FALSE, is_ordered = isTRUE(is_ordered_var),
         valid = n_valid, missing = n_miss,
-        mode = md$value, mode_multi = md$multi,
-        median = NA_real_, mean = NA_real_, se_mean = NA_real_,
+        mode = md$value, mode_multi = isTRUE(md$multi),
+        empty_num = FALSE, nonpos_geo = FALSE, nonpos_harm = FALSE,
+        ordinal_qtype_fn = ord_qtype_fn,
+        median = if (isTRUE(is_ordered_var)) ord_q50 else NA_real_,
+        mean = NA_real_, se_mean = NA_real_,
         mean_ci_lo = NA_real_, mean_ci_hi = NA_real_,
         mean_geo = NA_real_, mean_harm = NA_real_,
         sd = NA_real_, sd_ci_lo = NA_real_, sd_ci_hi = NA_real_,
@@ -155,9 +210,14 @@
         skewness = NA_real_, se_skewness = NA_real_,
         kurtosis = NA_real_, se_kurtosis = NA_real_,
         shapiro_w = NA_real_, shapiro_p = NA_real_,
-        range = NA_real_, min = NA_real_, max = NA_real_, sum = NA_real_,
-        q25 = NA_real_, q50 = NA_real_, q75 = NA_real_,
-        eq_q = numeric(0), pct_q = numeric(0)
+        range = NA_real_,
+        min = if (isTRUE(is_ordered_var)) ord_min else NA_real_,
+        max = if (isTRUE(is_ordered_var)) ord_max else NA_real_,
+        sum = NA_real_,
+        q25 = if (isTRUE(is_ordered_var)) ord_q25 else NA_real_,
+        q50 = if (isTRUE(is_ordered_var)) ord_q50 else NA_real_,
+        q75 = if (isTRUE(is_ordered_var)) ord_q75 else NA_real_,
+        eq_q = ord_eq, pct_q = ord_pct
       ))
     }
 
@@ -174,10 +234,10 @@
     se_val  <- if (n_fin > 1L) s_val / sqrt(n_fin) else NA_real_
     cv_val  <- if (is.finite(m_arith) && m_arith != 0 && is.finite(s_val)) s_val / m_arith else NA_real_
 
-    m_geo  <- if (n_fin > 0L && all(x_fin > 0)) exp(mean(log(x_fin))) else NA_real_
-    m_harm <- if (n_fin > 0L && all(x_fin > 0)) n_fin / sum(1 / x_fin) else NA_real_
+    has_nonpos <- n_fin > 0L && any(x_fin <= 0)
+    m_geo  <- if (n_fin > 0L && !has_nonpos) exp(mean(log(x_fin))) else NA_real_
+    m_harm <- if (n_fin > 0L && !has_nonpos) n_fin / sum(1 / x_fin) else NA_real_
 
-    qtype <- max(1L, min(9L, as.integer(quantiles_type)))
     qs <- if (n_fin > 0L) as.numeric(stats::quantile(x_fin, probs = c(0.25, 0.50, 0.75), type = qtype, names = FALSE)) else rep(NA_real_, 3L)
     mad_raw <- if (n_fin > 0L) as.numeric(stats::mad(x_fin, constant = 1.0)) else NA_real_
     mad_rob <- if (n_fin > 0L) as.numeric(stats::mad(x_fin, constant = 1.4826)) else NA_real_
@@ -193,37 +253,44 @@
       sw_p <- as.numeric(sw$p.value)
     }
 
-    mn <- if (n_fin > 0L) min(x_fin) else NA_real_
-    mx <- if (n_fin > 0L) max(x_fin) else NA_real_
-    rg <- if (is.finite(mn) && is.finite(mx)) mx - mn else NA_real_
-    sm <- if (n_fin > 0L) sum(x_fin) else NA_real_
+    # Match Classic R / Python NG empty-set semantics: min(empty)=Inf, max(empty)=-Inf, sum(empty)=0
+    mn <- if (n_fin > 0L) min(x_fin) else Inf
+    mx <- if (n_fin > 0L) max(x_fin) else -Inf
+    rg <- if (n_fin > 0L && is.finite(mn) && is.finite(mx)) mx - mn else NA_real_
+    sm <- if (n_fin > 0L) sum(x_fin) else 0.0
 
     md_val <- if (isTRUE(want_mode)) .mode_continuous(x_fin) else NA_real_
     mci <- if (isTRUE(want_mean_ci)) .mean_ci_jasp(x_fin, mean_ci_level, mean_ci_method, ci_boot_samples) else c(NA_real_, NA_real_)
     sci <- if (isTRUE(want_sd_ci))   .sd_ci_jasp(x_fin, sd_ci_level, sd_ci_method, ci_boot_samples) else c(NA_real_, NA_real_)
     vci <- if (isTRUE(want_var_ci))  .var_ci_jasp(x_fin, var_ci_level, var_ci_method, ci_boot_samples) else c(NA_real_, NA_real_)
 
-    eq_q <- numeric(0)
+    eq_q <- list()
     if (isTRUE(want_eq_groups) && eq_groups_n >= 2L && n_fin > 0L) {
       probs <- seq_len(eq_groups_n - 1L) / eq_groups_n
-      eq_q <- as.numeric(stats::quantile(x_fin, probs = probs, type = qtype, names = FALSE))
+      eq_vals <- as.numeric(stats::quantile(x_fin, probs = probs, type = qtype, names = FALSE))
+      eq_q <- as.list(eq_vals)
       names(eq_q) <- sprintf("eq_%g", round(probs * 100, 4))
     }
 
-    pct_q <- numeric(0)
+    pct_q <- list()
     if (length(percentile_vals) > 0L && n_fin > 0L) {
       pv <- sort(unique(as.numeric(percentile_vals)))
       pv <- pv[is.finite(pv) & pv >= 0 & pv <= 100]
       if (length(pv) > 0L) {
-        pct_q <- as.numeric(stats::quantile(x_fin, probs = pv / 100, type = qtype, names = FALSE))
+        pct_vals_num <- as.numeric(stats::quantile(x_fin, probs = pv / 100, type = qtype, names = FALSE))
+        pct_q <- as.list(pct_vals_num)
         names(pct_q) <- sprintf("pc%g", pv)
       }
     }
 
     list(
-      is_numeric = TRUE,
+      is_numeric = TRUE, is_ordered = FALSE,
       valid = n_valid, missing = n_miss,
       mode = md_val, mode_multi = FALSE,
+      empty_num = (n_fin == 0L),
+      nonpos_geo = has_nonpos,
+      nonpos_harm = has_nonpos,
+      ordinal_qtype_fn = FALSE,
       median = qs[2L], mean = m_arith, se_mean = se_val,
       mean_ci_lo = mci[1L], mean_ci_hi = mci[2L],
       mean_geo = m_geo, mean_harm = m_harm,
@@ -240,23 +307,35 @@
   }
 
 .compute_freq_table <- jaspNg::jasp_step(cache = "auto") %jasp%
-  function(raw_vec) {
+  function(raw_vec, levels_order = NULL) {
     n_tot <- length(raw_vec)
     is_miss <- if (is.character(raw_vec)) is.na(raw_vec) | !nzchar(raw_vec) else is.na(raw_vec)
     n_miss <- sum(is_miss)
     valid <- as.character(raw_vec[!is_miss])
     n_valid <- length(valid)
-    tbl <- table(valid)
-    lvls <- names(tbl)
+
+    lvls <- if (!is.null(levels_order) && length(levels_order) > 0L) {
+      as.character(levels_order)
+    } else {
+      jaspNg::jasp_factor_levels(raw_vec)
+    }
+    if (length(lvls) > 0L) {
+      extra <- setdiff(unique(valid), lvls)
+      lvls_all <- c(lvls, extra)
+      tbl <- table(factor(valid, levels = lvls_all))
+    } else {
+      tbl <- table(valid)
+    }
+    lvls_out <- names(tbl)
     cnts <- as.integer(tbl)
     cum <- 0.0
     rows <- list()
-    for (i in seq_along(lvls)) {
+    for (i in seq_along(lvls_out)) {
       pct <- if (n_tot > 0L) 100 * cnts[i] / n_tot else NA_real_
       vpct <- if (n_valid > 0L) 100 * cnts[i] / n_valid else NA_real_
       cum <- cum + if (is.finite(vpct)) vpct else 0.0
       rows[[length(rows) + 1L]] <- list(
-        level = lvls[i], frequency = cnts[i], percent = pct,
+        level = lvls_out[i], frequency = cnts[i], percent = pct,
         valid_percent = vpct, cumulative_percent = cum
       )
     }
@@ -275,9 +354,11 @@
 .compute_assoc_matrix <- jaspNg::jasp_step(cache = "auto") %jasp%
   function(mat, var_labels, kind = c("correlation", "covariance"), use_method = "everything") {
     kind <- match.arg(kind)
-    use_r <- switch(use_method,
+    use_r <- switch(as.character(use_method),
       pairwise = "pairwise.complete.obs",
+      pairwise.complete.obs = "pairwise.complete.obs",
       complete = "complete.obs",
+      complete.obs = "complete.obs",
       "everything"
     )
     m <- if (kind == "correlation") {
