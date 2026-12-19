@@ -85,10 +85,11 @@
     z <- stats::qnorm(1 - alpha / 2)
     c(m - z * se, m + z * se)
   } else if (identical(method, "bootstrap")) {
-    set.seed(1L)
     nb <- max(100L, min(as.integer(n_boot), 10000L))
-    bm <- replicate(nb, mean(sample(x, n, replace = TRUE)))
-    as.numeric(stats::quantile(bm, probs = c(alpha / 2, 1 - alpha / 2), names = FALSE))
+    jaspNg::jasp_with_seed(1L, {
+      bm <- replicate(nb, mean(sample(x, n, replace = TRUE)))
+      as.numeric(stats::quantile(bm, probs = c(alpha / 2, 1 - alpha / 2), names = FALSE))
+    })
   } else {
     tc <- stats::qt(1 - alpha / 2, df = n - 1L)
     c(m - tc * se, m + tc * se)
@@ -106,10 +107,11 @@
     z <- stats::qnorm(1 - alpha / 2)
     c(max(0, v - z * se_v), v + z * se_v)
   } else if (identical(method, "bootstrap")) {
-    set.seed(1L)
     nb <- max(100L, min(as.integer(n_boot), 10000L))
-    bv <- replicate(nb, stats::var(sample(x, n, replace = TRUE)))
-    as.numeric(stats::quantile(bv, probs = c(alpha / 2, 1 - alpha / 2), names = FALSE))
+    jaspNg::jasp_with_seed(1L, {
+      bv <- replicate(nb, stats::var(sample(x, n, replace = TRUE)))
+      as.numeric(stats::quantile(bv, probs = c(alpha / 2, 1 - alpha / 2), names = FALSE))
+    })
   } else {
     df <- n - 1L
     c(df * v / stats::qchisq(1 - alpha / 2, df = df),
@@ -121,27 +123,42 @@
   if (identical(method, "bootstrap")) {
     n <- length(x)
     if (n < 2L) return(c(NA_real_, NA_real_))
-    set.seed(1L)
     nb <- max(100L, min(as.integer(n_boot), 10000L))
     alpha <- 1 - level
-    bs <- replicate(nb, stats::sd(sample(x, n, replace = TRUE)))
-    as.numeric(stats::quantile(bs, probs = c(alpha / 2, 1 - alpha / 2), names = FALSE))
+    jaspNg::jasp_with_seed(1L, {
+      bs <- replicate(nb, stats::sd(sample(x, n, replace = TRUE)))
+      as.numeric(stats::quantile(bs, probs = c(alpha / 2, 1 - alpha / 2), names = FALSE))
+    })
   } else {
     vc <- .var_ci_jasp(x, level = level, method = method, n_boot = n_boot)
     sqrt(pmax(0, vc))
   }
 }
 
+.compute_mean_boot_ci_step <- jaspNg::jasp_step(cache = "always") %jasp%
+  function(x_fin, level, n_boot) {
+    .mean_ci_jasp(x_fin, level = level, method = "bootstrap", n_boot = n_boot)
+  }
+
+.compute_sd_boot_ci_step <- jaspNg::jasp_step(cache = "always") %jasp%
+  function(x_fin, level, n_boot) {
+    .sd_ci_jasp(x_fin, level = level, method = "bootstrap", n_boot = n_boot)
+  }
+
+.compute_var_boot_ci_step <- jaspNg::jasp_step(cache = "always") %jasp%
+  function(x_fin, level, n_boot) {
+    .var_ci_jasp(x_fin, level = level, method = "bootstrap", n_boot = n_boot)
+  }
+
 .compute_var_descriptives <- jaspNg::jasp_step(cache = "auto") %jasp%
   function(raw_vec, is_numeric_var, is_ordered_var = FALSE, factor_levels = NULL,
            quantiles_type = 7L,
-           want_mode = FALSE, want_mean_ci = FALSE, mean_ci_level = 0.95, mean_ci_method = "oneSampleTTest",
-           want_sd_ci = FALSE, sd_ci_level = 0.95, sd_ci_method = "chiSquaredModel",
-           want_var_ci = FALSE, var_ci_level = 0.95, var_ci_method = "chiSquaredModel",
-           ci_boot_samples = 1000L,
-           want_shapiro = FALSE, want_eq_groups = FALSE, eq_groups_n = 4L,
+           want_mode = FALSE, want_mean_ci = FALSE, mean_ci_level = NULL, mean_ci_method = NULL,
+           want_sd_ci = FALSE, sd_ci_level = NULL, sd_ci_method = NULL,
+           want_var_ci = FALSE, var_ci_level = NULL, var_ci_method = NULL,
+           want_shapiro = FALSE, want_eq_groups = FALSE, eq_groups_n = NULL,
            percentile_vals = numeric(0),
-           want_any_quantile = FALSE) {
+           want_any_quantile = NULL) {
     n_tot <- length(raw_vec)
     qtype <- max(1L, min(9L, as.integer(quantiles_type)))
 
@@ -176,7 +193,7 @@
           ord_q25 <- lvls[qr[1L]]
           ord_q50 <- lvls[qr[2L]]
           ord_q75 <- lvls[qr[3L]]
-          if (isTRUE(want_eq_groups) && eq_groups_n >= 2L) {
+          if (isTRUE(want_eq_groups) && !is.null(eq_groups_n) && eq_groups_n >= 2L) {
             probs <- seq_len(eq_groups_n - 1L) / eq_groups_n
             eqr <- pmax(1L, pmin(length(lvls), as.integer(round(stats::quantile(ranks, probs = probs, type = eff_qtype, names = FALSE)))))
             ord_eq <- as.list(lvls[eqr])
@@ -260,12 +277,12 @@
     sm <- if (n_fin > 0L) sum(x_fin) else 0.0
 
     md_val <- if (isTRUE(want_mode)) .mode_continuous(x_fin) else NA_real_
-    mci <- if (isTRUE(want_mean_ci)) .mean_ci_jasp(x_fin, mean_ci_level, mean_ci_method, ci_boot_samples) else c(NA_real_, NA_real_)
-    sci <- if (isTRUE(want_sd_ci))   .sd_ci_jasp(x_fin, sd_ci_level, sd_ci_method, ci_boot_samples) else c(NA_real_, NA_real_)
-    vci <- if (isTRUE(want_var_ci))  .var_ci_jasp(x_fin, var_ci_level, var_ci_method, ci_boot_samples) else c(NA_real_, NA_real_)
+    mci <- if (isTRUE(want_mean_ci)) .mean_ci_jasp(x_fin, mean_ci_level, mean_ci_method) else c(NA_real_, NA_real_)
+    sci <- if (isTRUE(want_sd_ci))   .sd_ci_jasp(x_fin, sd_ci_level, sd_ci_method) else c(NA_real_, NA_real_)
+    vci <- if (isTRUE(want_var_ci))  .var_ci_jasp(x_fin, var_ci_level, var_ci_method) else c(NA_real_, NA_real_)
 
     eq_q <- list()
-    if (isTRUE(want_eq_groups) && eq_groups_n >= 2L && n_fin > 0L) {
+    if (isTRUE(want_eq_groups) && !is.null(eq_groups_n) && eq_groups_n >= 2L && n_fin > 0L) {
       probs <- seq_len(eq_groups_n - 1L) / eq_groups_n
       eq_vals <- as.numeric(stats::quantile(x_fin, probs = probs, type = qtype, names = FALSE))
       eq_q <- as.list(eq_vals)
@@ -352,7 +369,7 @@
   }
 
 .compute_assoc_matrix <- jaspNg::jasp_step(cache = "auto") %jasp%
-  function(mat, var_labels, kind = c("correlation", "covariance"), use_method = "everything") {
+  function(mat, kind = c("correlation", "covariance"), use_method = "everything") {
     kind <- match.arg(kind)
     use_r <- switch(as.character(use_method),
       pairwise = "pairwise.complete.obs",
@@ -366,14 +383,5 @@
     } else {
       suppressWarnings(stats::cov(mat, use = use_r))
     }
-    k <- ncol(m)
-    rows <- vector("list", k)
-    for (i in seq_len(k)) {
-      r <- list(var = var_labels[i])
-      for (j in seq_len(k)) {
-        r[[paste0("c", j)]] <- as.numeric(m[i, j])
-      }
-      rows[[i]] <- r
-    }
-    rows
+    unname(m)
   }

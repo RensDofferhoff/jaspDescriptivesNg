@@ -272,6 +272,58 @@ Descriptives <- jaspNg::jasp_analysis(
   any_ordinal_qtype <- FALSE
   any_non_numeric <- FALSE
 
+  want_mean_ci_num  <- isTRUE(opts$mean_ci) && !identical(opts$mean_ci_method, "bootstrap")
+  want_mean_ci_boot <- isTRUE(opts$mean_ci) && identical(opts$mean_ci_method, "bootstrap")
+  want_sd_ci_num    <- isTRUE(opts$sd_ci) && !identical(opts$sd_ci_method, "bootstrap")
+  want_sd_ci_boot   <- isTRUE(opts$sd_ci) && identical(opts$sd_ci_method, "bootstrap")
+  want_var_ci_num   <- isTRUE(opts$variance_ci) && !identical(opts$variance_ci_method, "bootstrap")
+  want_var_ci_boot  <- isTRUE(opts$variance_ci) && identical(opts$variance_ci_method, "bootstrap")
+  want_eq_grp       <- isTRUE(opts$quantiles_for_equal_groups)
+  eq_grp_n_arg      <- if (want_eq_grp) opts$quantiles_for_equal_groups_number else NULL
+  boot_n_arg        <- if (want_mean_ci_boot || want_sd_ci_boot || want_var_ci_boot) opts$ci_bootstrap_samples else NULL
+
+  eval_var_desc <- function(raw_vec, is_num, is_ord, lvls_v) {
+    st <- .compute_var_descriptives(
+      raw_vec           = raw_vec,
+      is_numeric_var    = is_num,
+      is_ordered_var    = is_ord,
+      factor_levels     = lvls_v,
+      quantiles_type    = qtype,
+      want_mode         = opts$mode,
+      want_mean_ci      = is_num && want_mean_ci_num,
+      mean_ci_level     = if (is_num && want_mean_ci_num) m_ci_lvl else NULL,
+      mean_ci_method    = if (is_num && want_mean_ci_num) opts$mean_ci_method else NULL,
+      want_sd_ci        = is_num && want_sd_ci_num,
+      sd_ci_level       = if (is_num && want_sd_ci_num) s_ci_lvl else NULL,
+      sd_ci_method      = if (is_num && want_sd_ci_num) opts$sd_ci_method else NULL,
+      want_var_ci       = is_num && want_var_ci_num,
+      var_ci_level      = if (is_num && want_var_ci_num) v_ci_lvl else NULL,
+      var_ci_method     = if (is_num && want_var_ci_num) opts$variance_ci_method else NULL,
+      want_shapiro      = is_num && isTRUE(opts$shapiro_wilk_test),
+      want_eq_groups    = want_eq_grp,
+      eq_groups_n       = eq_grp_n_arg,
+      percentile_vals   = pct_vals,
+      want_any_quantile = if (!is_num && isTRUE(is_ord)) want_any_q else NULL
+    )
+    if (is_num && (want_mean_ci_boot || want_sd_ci_boot || want_var_ci_boot)) {
+      x_num <- suppressWarnings(as.numeric(raw_vec))
+      x_fin <- x_num[is.finite(x_num)]
+      if (want_mean_ci_boot) {
+        mci <- .compute_mean_boot_ci_step(x_fin, m_ci_lvl, boot_n_arg)
+        st$mean_ci_lo <- mci[1L]; st$mean_ci_hi <- mci[2L]
+      }
+      if (want_sd_ci_boot) {
+        sci <- .compute_sd_boot_ci_step(x_fin, s_ci_lvl, boot_n_arg)
+        st$sd_ci_lo <- sci[1L]; st$sd_ci_hi <- sci[2L]
+      }
+      if (want_var_ci_boot) {
+        vci <- .compute_var_boot_ci_step(x_fin, v_ci_lvl, boot_n_arg)
+        st$var_ci_lo <- vci[1L]; st$var_ci_hi <- vci[2L]
+      }
+    }
+    st
+  }
+
   for (vi in seq_along(opts$variables)) {
     jaspNg::jasp_check_cancelled()
     v <- opts$variables[vi]
@@ -290,18 +342,7 @@ Descriptives <- jaspNg::jasp_analysis(
     if (has_split) {
       for (lv in split_lvls) {
         idx <- !is.na(split_col) & split_col == lv
-        st <- .compute_var_descriptives(
-          raw_vec = col_raw[idx], is_numeric_var = is_num, is_ordered_var = is_ord, factor_levels = lvls_v,
-          quantiles_type = qtype,
-          want_mode = opts$mode, want_mean_ci = opts$mean_ci, mean_ci_level = m_ci_lvl, mean_ci_method = opts$mean_ci_method,
-          want_sd_ci = opts$sd_ci, sd_ci_level = s_ci_lvl, sd_ci_method = opts$sd_ci_method,
-          want_var_ci = opts$variance_ci, var_ci_level = v_ci_lvl, var_ci_method = opts$variance_ci_method,
-          ci_boot_samples = opts$ci_bootstrap_samples,
-          want_shapiro = opts$shapiro_wilk_test,
-          want_eq_groups = opts$quantiles_for_equal_groups, eq_groups_n = opts$quantiles_for_equal_groups_number,
-          percentile_vals = pct_vals,
-          want_any_quantile = want_any_q
-        )
+        st <- eval_var_desc(col_raw[idx], is_num, is_ord, lvls_v)
         if (isTRUE(st$empty_num)) any_empty_num <- TRUE
         if (isTRUE(st$mode_multi)) any_mode_multi <- TRUE
         if (isTRUE(opts$mean_geometric) && isTRUE(st$nonpos_geo)) any_nonpos_geo <- TRUE
@@ -310,18 +351,7 @@ Descriptives <- jaspNg::jasp_analysis(
         entries[[length(entries) + 1L]] <- list(var_lbl = vlbl, lvl_lbl = lv, st = st)
       }
     } else {
-      st <- .compute_var_descriptives(
-        raw_vec = col_raw, is_numeric_var = is_num, is_ordered_var = is_ord, factor_levels = lvls_v,
-        quantiles_type = qtype,
-        want_mode = opts$mode, want_mean_ci = opts$mean_ci, mean_ci_level = m_ci_lvl, mean_ci_method = opts$mean_ci_method,
-        want_sd_ci = opts$sd_ci, sd_ci_level = s_ci_lvl, sd_ci_method = opts$sd_ci_method,
-        want_var_ci = opts$variance_ci, var_ci_level = v_ci_lvl, var_ci_method = opts$variance_ci_method,
-        ci_boot_samples = opts$ci_bootstrap_samples,
-        want_shapiro = opts$shapiro_wilk_test,
-        want_eq_groups = opts$quantiles_for_equal_groups, eq_groups_n = opts$quantiles_for_equal_groups_number,
-        percentile_vals = pct_vals,
-        want_any_quantile = want_any_q
-      )
+      st <- eval_var_desc(col_raw, is_num, is_ord, lvls_v)
       if (isTRUE(st$empty_num)) any_empty_num <- TRUE
       if (isTRUE(st$mode_multi)) any_mode_multi <- TRUE
       if (isTRUE(opts$mean_geometric) && isTRUE(st$nonpos_geo)) any_nonpos_geo <- TRUE
@@ -455,15 +485,29 @@ Descriptives <- jaspNg::jasp_analysis(
       list(jaspNg::jasp_col("var", "Variable", "string")),
       lapply(seq_along(numeric_vars), function(j) jaspNg::jasp_col(paste0("c", j), num_lbls[j], "number"))
     )
+    assoc_rows_from_mat <- function(m, labels) {
+      k <- ncol(m)
+      rows <- vector("list", k)
+      for (i in seq_len(k)) {
+        r <- list(var = labels[i])
+        for (j in seq_len(k)) {
+          r[[paste0("c", j)]] <- as.numeric(m[i, j])
+        }
+        rows[[i]] <- r
+      }
+      rows
+    }
     emit_assoc <- function(sub_df, tag_suffix = "", title_suffix = "") {
       mat <- do.call(cbind, lapply(numeric_vars, function(cn) as.numeric(sub_df[[cn]])))
       if (isTRUE(opts$correlation)) {
-        crows <- .compute_assoc_matrix(mat, num_lbls, kind = "correlation", use_method = opts$association_matrix_use)
-        report$table(paste0("correlation", tag_suffix), paste0("Correlation", title_suffix), columns = assoc_cols, rows = crows)
+        cmat <- .compute_assoc_matrix(mat, kind = "correlation", use_method = opts$association_matrix_use)
+        report$table(paste0("correlation", tag_suffix), paste0("Correlation", title_suffix),
+                     columns = assoc_cols, rows = assoc_rows_from_mat(cmat, num_lbls))
       }
       if (isTRUE(opts$covariance)) {
-        vrows <- .compute_assoc_matrix(mat, num_lbls, kind = "covariance", use_method = opts$association_matrix_use)
-        report$table(paste0("covariance", tag_suffix), paste0("Covariance", title_suffix), columns = assoc_cols, rows = vrows)
+        vmat <- .compute_assoc_matrix(mat, kind = "covariance", use_method = opts$association_matrix_use)
+        report$table(paste0("covariance", tag_suffix), paste0("Covariance", title_suffix),
+                     columns = assoc_cols, rows = assoc_rows_from_mat(vmat, num_lbls))
       }
     }
     if (has_split) {
