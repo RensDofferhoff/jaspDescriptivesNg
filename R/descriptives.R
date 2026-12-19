@@ -528,7 +528,11 @@ Descriptives <- jaspNg::jasp_analysis(
         if (!is.null(spec)) {
           pid <- if (is.null(lv)) sprintf("plots/dist/%s", pv$slug) else sprintf("plots/dist/%s_%d", pv$slug, li)
           ptl <- if (is.null(lv)) sprintf("Distribution Plot \u2014 %s", pv$label) else sprintf("Distribution Plot \u2014 %s (%s)", pv$label, lv)
-          report$plot(pid, ptl, spec, width = 480L, height = 320L)
+          report$plot(
+            pid, ptl, spec,
+            width = if (pv$is_num) 440L else 460L,
+            height = if (pv$is_num) 300L else 320L
+          )
         }
       }
     }
@@ -569,7 +573,7 @@ Descriptives <- jaspNg::jasp_analysis(
           use_color_palette = opts$box_plot_colour_palette,
           quantiles_type = qtype
         )
-        if (!is.null(spec)) report$plot(sprintf("plots/box/%s", pv$slug), sprintf("Boxplot \u2014 %s", pv$label), spec, width = 460L, height = 340L)
+        if (!is.null(spec)) report$plot(sprintf("plots/box/%s", pv$slug), sprintf("Boxplot \u2014 %s", pv$label), spec, width = 460L, height = 320L)
       }
     }
 
@@ -598,7 +602,11 @@ Descriptives <- jaspNg::jasp_analysis(
         if (!is.null(spec)) {
           pid <- if (is.null(lv)) sprintf("plots/density/%s", pv$slug) else sprintf("plots/density/%s_%d", pv$slug, li)
           ptl <- if (is.null(lv)) sprintf("Frequency Plot \u2014 %s", pv$label) else sprintf("Frequency Plot \u2014 %s (%s)", pv$label, lv)
-          report$plot(pid, ptl, spec, width = 480L, height = 320L)
+          report$plot(
+            pid, ptl, spec,
+            width = if (pv$is_num) 440L else 460L,
+            height = if (pv$is_num) 300L else 320L
+          )
         }
       }
     }
@@ -636,7 +644,7 @@ Descriptives <- jaspNg::jasp_analysis(
             group_label = if (has_split) split_lbl else "Total", value_label = pv$label,
             interval_label = "95% CI", connect_groups = FALSE
           )
-          report$plot(sprintf("plots/interval/%s", pv$slug), sprintf("Interval Plot \u2014 %s", pv$label), spec, width = 440L, height = 320L)
+          report$plot(sprintf("plots/interval/%s", pv$slug), sprintf("Interval Plot \u2014 %s", pv$label), spec, width = 420L, height = 300L)
         }
       }
     }
@@ -672,7 +680,7 @@ Descriptives <- jaspNg::jasp_analysis(
         if (!is.null(spec)) {
           pid <- if (is.null(lv)) sprintf("plots/pareto/%s", pv$slug) else sprintf("plots/pareto/%s_%d", pv$slug, li)
           ptl <- if (is.null(lv)) sprintf("Pareto Plot \u2014 %s", pv$label) else sprintf("Pareto Plot \u2014 %s (%s)", pv$label, lv)
-          report$plot(pid, ptl, spec, width = 480L, height = 340L)
+          report$plot(pid, ptl, spec, width = 480L, height = 320L)
         }
       }
     }
@@ -718,7 +726,7 @@ Descriptives <- jaspNg::jasp_analysis(
             row_ids         = rids[ok],
             groups          = if (has_split) split_col[ok] else NULL,
             group_order     = if (has_split) split_lvls else NULL,
-            color_palette   = pal_name,
+            color_palette   = .normalize_palette(pal_name),
             x_label         = pv1$label,
             y_label         = pv2$label,
             group_label     = if (has_split) split_lbl else "Group",
@@ -730,8 +738,8 @@ Descriptives <- jaspNg::jasp_analysis(
             ci_level        = scat_ci_lvl,
             plot_above      = opts$scatter_plot_graph_type_above,
             plot_right      = opts$scatter_plot_graph_type_right,
-            width           = 400L,
-            height          = 300L
+            width           = 460L,
+            height          = 340L
           )
           report$plot(
             sprintf("plots/scatter/%s_%s", pv1$slug, pv2$slug),
@@ -763,7 +771,7 @@ Descriptives <- jaspNg::jasp_analysis(
       if (!is.null(spec)) {
         pid <- if (is.null(lv)) "plots/likert" else sprintf("plots/likert_%d", li)
         ptl <- if (is.null(lv)) "Likert Plot" else sprintf("Likert Plot (%s)", lv)
-        report$plot(pid, ptl, spec, width = 560L, height = max(200L, 60L + 56L * length(cat_vars)))
+        report$plot(pid, ptl, spec, width = 520L, height = max(180L, min(640L, 44L * length(cat_vars) + 60L)))
       }
     }
   }
