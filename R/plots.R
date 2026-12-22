@@ -18,43 +18,13 @@
 
 .bin_breaks_jasp <- function(x, bw_type = "sturges", manual_bins = 30L) {
   x <- x[is.finite(x)]
-  n <- length(x)
-  if (n < 2L || stats::sd(x) == 0) return(NULL)
-  lo <- min(x)
-  hi <- max(x)
-  if (lo == hi) return(NULL)
-  kind <- tolower(as.character(bw_type)[1L])
-  nb <- switch(kind,
-    manual = max(3L, min(10000L, as.integer(round(manual_bins)))),
-    scott = {
-      sdv <- stats::sd(x)
-      h <- if (is.finite(sdv) && sdv > 0) 3.5 * sdv * (n ^ (-1.0 / 3.0)) else 0.0
-      if (h > 0) max(1L, as.integer(ceiling((hi - lo) / h))) else 1L
-    },
-    fd = {
-      qs <- unname(stats::quantile(x, probs = c(0.75, 0.25), type = 7L, names = FALSE))
-      iqr <- qs[1L] - qs[2L]
-      h <- if (is.finite(iqr) && iqr > 0) 2.0 * iqr * (n ^ (-1.0 / 3.0)) else 0.0
-      if (h <= 0) {
-        sdv <- stats::sd(x)
-        h <- if (is.finite(sdv) && sdv > 0) 3.5 * sdv * (n ^ (-1.0 / 3.0)) else 0.0
-      }
-      if (h > 0) max(1L, min(10000L, as.integer(ceiling((hi - lo) / h)))) else 1L
-    },
-    doane = {
-      if (n <= 2L) {
-        1L
-      } else {
-        sg1 <- sqrt((6.0 * (n - 2.0)) / ((n + 1.0) * (n + 3.0)))
-        sdv <- stats::sd(x)
-        g1 <- if (is.finite(sdv) && sdv > 0) abs(mean(((x - mean(x)) / sdv) ^ 3)) else 0.0
-        max(1L, as.integer(ceiling(1.0 + log2(n) + log2(1.0 + g1 / sg1))))
-      }
-    },
-    max(1L, as.integer(ceiling(log2(n) + 1.0)))
-  )
-  nb <- max(1L, min(10000L, nb))
-  seq(lo, hi, length.out = nb + 1L)
+  if (length(x) < 2L || stats::sd(x) == 0) return(NULL)
+  jaspGraphsNg::jg_histogram_bin_edges(
+    x,
+    bin_width_type = bw_type,
+    manual_bins = manual_bins,
+    use_pretty = TRUE
+  )$edges
 }
 
 .plot_distribution <- function(raw_vec, label, is_numeric_var,
