@@ -3,7 +3,7 @@
 
 DescriptivesOptions <- jaspNg::jasp_options(
   variables                                           = jaspNg::opt_vars(default = character(0)),
-  split_by                                            = jaspNg::opt_var(default = NULL),
+  split_by                                            = jaspNg::opt_var(default = NULL, min_levels = 2L, max_levels = 256L),
   descriptives_table_transposed                       = jaspNg::opt_bool(default = FALSE),
   frequency_tables                                    = jaspNg::opt_bool(default = FALSE),
   frequency_tables_maximum_distinct_values            = jaspNg::opt_int(default = 10L, min = 1L),
@@ -96,8 +96,8 @@ DescriptivesOptions <- jaspNg::jasp_options(
   density_plot_categorical_type                       = jaspNg::opt_enum(c("count", "prop", "condProp"), default = "count"),
   custom_histogram_position                           = jaspNg::opt_enum(c("stack", "dodge", "identity"), default = "stack"),
   heatmap_plot                                        = jaspNg::opt_bool(default = FALSE),
-  heatmap_horizontal_axis                             = jaspNg::opt_var(default = NULL),
-  heatmap_vertical_axis                               = jaspNg::opt_var(default = NULL),
+  heatmap_horizontal_axis                             = jaspNg::opt_var(default = NULL, min_levels = 2L),
+  heatmap_vertical_axis                               = jaspNg::opt_var(default = NULL, min_levels = 2L),
   heatmap_legend                                      = jaspNg::opt_bool(default = FALSE),
   heatmap_display_value                               = jaspNg::opt_bool(default = FALSE),
   heatmap_display_value_relative_text_size            = jaspNg::opt_number(default = 1.0, min = 0.1),
