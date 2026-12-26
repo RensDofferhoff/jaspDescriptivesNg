@@ -11,6 +11,7 @@ test_that("Layer 2: Classic JASP MCP oracle parity (unsplit + splitBy facGender)
     simplifyVector = FALSE
   )
   df <- utils::read.csv(testthat::test_path("fixtures/debug.csv"), stringsAsFactors = FALSE)
+  df$facGender <- factor(df$facGender)
   td <- tempfile("jasp_desc_oracle_")
   dir.create(td)
   on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -238,4 +239,50 @@ test_that("Layer 4: Wave 2A remediation regressions (enums, factor order, split 
   hm_dat <- hm_tier$spec$layer[[1L]]$data$values
   hm_vals <- if (is.data.frame(hm_dat)) as.character(hm_dat$val) else vapply(hm_dat, function(r) as.character(r$val), character(1L))
   expect_true(all(hm_vals %in% c("Low", "Mid", "Top")))
+})
+
+test_that("Layer 5: Unstructured text columns compute Valid/Missing without factorizing and skip categorical-only outputs", {
+  td <- tempfile("jasp_desc_unstr_")
+  dir.create(td)
+  on.exit(unlink(td, recursive = TRUE), add = TRUE)
+
+  df <- data.frame(
+    score = c(10.0, 20.0, 30.0, NA_real_, 50.0),
+    notes = c("alpha", "beta", NA_character_, "gamma", "delta"),
+    grp   = factor(c("A", "A", "B", "B", "B"), levels = c("A", "B")),
+    stringsAsFactors = FALSE
+  )
+  ds <- jaspNg::jasp_dataset_from_df(df, file.path(td, "unstr.arrow"))
+  expect_identical(ds$column_meta("notes")$measure, "unstructured")
+
+  res <- jaspNg::jasp_test_run(
+    jaspDescriptivesNg::Descriptives,
+    ds,
+    list(
+      variables = c("score", "notes", "grp"),
+      descriptivesTableTransposed = TRUE,
+      valid = TRUE,
+      missing = TRUE,
+      mode = TRUE,
+      meanArithmetic = TRUE,
+      frequencyTables = TRUE,
+      distributionPlots = TRUE,
+      dotPlot = TRUE,
+      pieChart = TRUE
+    )
+  )
+  jaspNg::expect_valid_document(res$document)
+
+  rows <- res$table("stats")$rows
+  by_var <- stats::setNames(rows, vapply(rows, function(r) r$var, character(1L)))
+  expect_equal(by_var[["notes"]]$valid, 4L)
+  expect_equal(by_var[["notes"]]$missing, 1L)
+  expect_true(is.null(by_var[["notes"]]$mode) || is.na(by_var[["notes"]]$mode))
+  expect_true(is.null(by_var[["notes"]]$mean) || is.na(by_var[["notes"]]$mean))
+
+  # Categorical `grp` still gets Mode & Frequency table, while `notes` (unstructured) does NOT
+  expect_equal(as.character(by_var[["grp"]]$mode), "B")
+  node_ids <- vapply(res$document$nodes, function(n) n$id, character(1L))
+  expect_true("freq/grp" %in% node_ids)
+  expect_false(any(grepl("notes", node_ids, fixed = TRUE)))
 })

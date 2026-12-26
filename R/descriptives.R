@@ -282,7 +282,16 @@ Descriptives <- jaspNg::jasp_analysis(
   eq_grp_n_arg      <- if (want_eq_grp) opts$quantiles_for_equal_groups_number else NULL
   boot_n_arg        <- if (want_mean_ci_boot || want_sd_ci_boot || want_var_ci_boot) opts$ci_bootstrap_samples else NULL
 
-  eval_var_desc <- function(raw_vec, is_num, is_ord, lvls_v) {
+  eval_var_desc <- function(raw_vec, is_num, is_ord, is_unstr, lvls_v) {
+    if (isTRUE(is_unstr)) {
+      n_tot <- length(raw_vec)
+      n_mis <- sum(is.na(raw_vec))
+      return(list(
+        is_numeric = FALSE,
+        valid      = as.integer(n_tot - n_mis),
+        missing    = as.integer(n_mis)
+      ))
+    }
     st <- .compute_var_descriptives(
       raw_vec           = raw_vec,
       is_numeric_var    = is_num,
@@ -330,19 +339,25 @@ Descriptives <- jaspNg::jasp_analysis(
     vlbl <- data$display_name(v)
     vslug <- jaspNg::jasp_slug_id(vlbl)
     col_raw <- df[[v]]
-    is_num <- .is_col_numeric(col_raw)
-    is_ord <- is.ordered(col_raw)
-    lvls_v <- if (!is_num) jaspNg::jasp_factor_levels(col_raw) else NULL
+    col_meta <- tryCatch(data$column_meta(v), error = function(e) NULL)
+    is_unstr <- if (!is.null(col_meta$measure)) {
+      identical(col_meta$measure, "unstructured")
+    } else {
+      is.character(col_raw) && !is.factor(col_raw)
+    }
+    is_num <- !is_unstr && .is_col_numeric(col_raw)
+    is_ord <- !is_unstr && is.ordered(col_raw)
+    lvls_v <- if (!is_num && !is_unstr) jaspNg::jasp_factor_levels(col_raw) else NULL
     if (is_num) numeric_vars <- c(numeric_vars, v) else any_non_numeric <- TRUE
     per_var[[v]] <- list(
       idx = vi, slug = vslug, label = vlbl, raw = col_raw,
-      is_num = is_num, is_ord = is_ord, levels = lvls_v
+      is_num = is_num, is_ord = is_ord, is_unstr = is_unstr, levels = lvls_v
     )
 
     if (has_split) {
       for (lv in split_lvls) {
         idx <- !is.na(split_col) & split_col == lv
-        st <- eval_var_desc(col_raw[idx], is_num, is_ord, lvls_v)
+        st <- eval_var_desc(col_raw[idx], is_num, is_ord, is_unstr, lvls_v)
         if (isTRUE(st$empty_num)) any_empty_num <- TRUE
         if (isTRUE(st$mode_multi)) any_mode_multi <- TRUE
         if (isTRUE(opts$mean_geometric) && isTRUE(st$nonpos_geo)) any_nonpos_geo <- TRUE
@@ -351,7 +366,7 @@ Descriptives <- jaspNg::jasp_analysis(
         entries[[length(entries) + 1L]] <- list(var_lbl = vlbl, lvl_lbl = lv, st = st)
       }
     } else {
-      st <- eval_var_desc(col_raw, is_num, is_ord, lvls_v)
+      st <- eval_var_desc(col_raw, is_num, is_ord, is_unstr, lvls_v)
       if (isTRUE(st$empty_num)) any_empty_num <- TRUE
       if (isTRUE(st$mode_multi)) any_mode_multi <- TRUE
       if (isTRUE(opts$mean_geometric) && isTRUE(st$nonpos_geo)) any_nonpos_geo <- TRUE
@@ -439,6 +454,7 @@ Descriptives <- jaspNg::jasp_analysis(
     max_dist <- as.integer(opts$frequency_tables_maximum_distinct_values)
     for (v in opts$variables) {
       pv <- per_var[[v]]
+      if (isTRUE(pv$is_unstr)) next
       uvals <- unique(pv$raw[!is.na(pv$raw) & nzchar(as.character(pv$raw))])
       if (!pv$is_num || length(uvals) <= max_dist) {
         lvls_ord <- if (!is.null(pv$levels)) pv$levels else jaspNg::jasp_factor_levels(pv$raw)
@@ -550,11 +566,12 @@ Descriptives <- jaspNg::jasp_analysis(
 
   # Plots
   qq_ci <- if (isTRUE(opts$qq_plot_ci)) .norm_ci_d(opts$qq_plot_ci_level) else NULL
-  cat_vars <- setdiff(opts$variables, numeric_vars)
+  cat_vars <- Filter(function(v) !isTRUE(per_var[[v]]$is_num) && !isTRUE(per_var[[v]]$is_unstr), opts$variables)
   pal_name <- opts$color_palette
 
   for (v in opts$variables) {
     pv <- per_var[[v]]
+    if (isTRUE(pv$is_unstr)) next
 
     # Distribution plots (per split level when splitBy is set)
     if (isTRUE(opts$distribution_plots)) {
