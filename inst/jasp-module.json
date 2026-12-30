@@ -4,6 +4,10 @@
   "runtime": "r-ng",
   "minJaspVersion": "0.96.0",
   "analyses": [
-    "Descriptives"
+    "Descriptives",
+    "raincloudPlots",
+    "DescriptivesTimeSeries",
+    "flexplot",
+    "jaspPlotBuilder"
   ]
 }

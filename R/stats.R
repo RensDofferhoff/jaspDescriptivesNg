@@ -40,9 +40,10 @@
 .skewness_jasp <- function(x) {
   n <- length(x)
   if (n < 3L) return(list(val = NA_real_, se = NA_real_))
-  s <- stats::sd(x)
-  if (!is.finite(s) || s == 0) return(list(val = NA_real_, se = NA_real_))
-  m <- mean(x)
+  ms <- jaspStatsNg::js_safe_mean_and_std(x, ddof = 1L)
+  s <- ms$sd
+  m <- ms$mean
+  if (!is.finite(s) || s <= 0.0 || !is.finite(m)) return(list(val = NA_real_, se = NA_real_))
   g1 <- (n / ((n - 1) * (n - 2))) * sum(((x - m) / s)^3)
   se <- sqrt((6 * n * (n - 1)) / ((n - 2) * (n + 1) * (n + 3)))
   list(val = as.numeric(g1), se = as.numeric(se))
@@ -52,9 +53,10 @@
 .kurtosis_jasp <- function(x) {
   n <- length(x)
   if (n < 4L) return(list(val = NA_real_, se = NA_real_))
-  s <- stats::sd(x)
-  if (!is.finite(s) || s == 0) return(list(val = NA_real_, se = NA_real_))
-  m <- mean(x)
+  ms <- jaspStatsNg::js_safe_mean_and_std(x, ddof = 1L)
+  s <- ms$sd
+  m <- ms$mean
+  if (!is.finite(s) || s <= 0.0 || !is.finite(m)) return(list(val = NA_real_, se = NA_real_))
   g2 <- ((n * (n + 1)) / ((n - 1) * (n - 2) * (n - 3))) * sum(((x - m) / s)^4) -
         (3 * (n - 1)^2) / ((n - 2) * (n - 3))
   se_sk <- sqrt((6 * n * (n - 1)) / ((n - 2) * (n + 1) * (n + 3)))
@@ -65,8 +67,9 @@
 .mean_ci_jasp <- function(x, level = 0.95, method = "oneSampleTTest", n_boot = 1000L) {
   n <- length(x)
   if (n < 2L) return(c(NA_real_, NA_real_))
-  m <- mean(x)
-  se <- stats::sd(x) / sqrt(n)
+  ms <- jaspStatsNg::js_safe_mean_and_std(x, ddof = 1L)
+  m <- ms$mean
+  se <- ms$sd / sqrt(n)
   alpha <- 1 - level
   if (identical(method, "normalModel")) {
     z <- stats::qnorm(1 - alpha / 2)
@@ -74,7 +77,7 @@
   } else if (identical(method, "bootstrap")) {
     nb <- max(100L, min(as.integer(n_boot), 10000L))
     jaspNg::jasp_with_seed(1L, {
-      bm <- replicate(nb, mean(sample(x, n, replace = TRUE)))
+      bm <- replicate(nb, jaspStatsNg::js_safe_mean(sample(x, n, replace = TRUE)))
       as.numeric(stats::quantile(bm, probs = c(alpha / 2, 1 - alpha / 2), names = FALSE))
     })
   } else {
@@ -86,7 +89,7 @@
 .var_ci_jasp <- function(x, level = 0.95, method = "chiSquaredModel", n_boot = 1000L) {
   n <- length(x)
   if (n < 2L) return(c(NA_real_, NA_real_))
-  v <- stats::var(x)
+  v <- jaspStatsNg::js_safe_var(x, ddof = 1L)
   if (!is.finite(v) || v <= 0) return(c(NA_real_, NA_real_))
   alpha <- 1 - level
   if (identical(method, "normalModel")) {
@@ -96,7 +99,7 @@
   } else if (identical(method, "bootstrap")) {
     nb <- max(100L, min(as.integer(n_boot), 10000L))
     jaspNg::jasp_with_seed(1L, {
-      bv <- replicate(nb, stats::var(sample(x, n, replace = TRUE)))
+      bv <- replicate(nb, jaspStatsNg::js_safe_var(sample(x, n, replace = TRUE), ddof = 1L))
       as.numeric(stats::quantile(bv, probs = c(alpha / 2, 1 - alpha / 2), names = FALSE))
     })
   } else {
@@ -113,7 +116,7 @@
     nb <- max(100L, min(as.integer(n_boot), 10000L))
     alpha <- 1 - level
     jaspNg::jasp_with_seed(1L, {
-      bs <- replicate(nb, stats::sd(sample(x, n, replace = TRUE)))
+      bs <- replicate(nb, jaspStatsNg::js_safe_std(sample(x, n, replace = TRUE), ddof = 1L))
       as.numeric(stats::quantile(bs, probs = c(alpha / 2, 1 - alpha / 2), names = FALSE))
     })
   } else {
@@ -232,10 +235,11 @@
     n_valid <- length(x)
     n_fin <- length(x_fin)
 
-    m_arith <- if (n_fin > 0L) mean(x_fin) else NA_real_
-    s_val   <- if (n_fin > 1L) stats::sd(x_fin) else NA_real_
-    v_val   <- if (n_fin > 1L) stats::var(x_fin) else NA_real_
-    se_val  <- if (n_fin > 1L) s_val / sqrt(n_fin) else NA_real_
+    ms_fin  <- jaspStatsNg::js_safe_mean_and_std(x_fin, ddof = 1L)
+    m_arith <- if (n_fin > 0L) ms_fin$mean else NA_real_
+    s_val   <- if (n_fin > 1L) ms_fin$sd else NA_real_
+    v_val   <- if (n_fin > 1L) jaspStatsNg::js_safe_var(x_fin, ddof = 1L) else NA_real_
+    se_val  <- if (n_fin > 1L && is.finite(s_val)) s_val / sqrt(n_fin) else NA_real_
     cv_val  <- if (is.finite(m_arith) && m_arith != 0 && is.finite(s_val)) s_val / m_arith else NA_real_
 
     has_nonpos <- n_fin > 0L && any(x_fin <= 0)
@@ -251,8 +255,8 @@
     ku <- .kurtosis_jasp(x_fin)
 
     sw_w <- NA_real_; sw_p <- NA_real_
-    if (isTRUE(want_shapiro) && n_fin >= 3L && n_fin <= 5000L && is.finite(s_val) && s_val > 0) {
-      sw <- stats::shapiro.test(x_fin)
+    if (isTRUE(want_shapiro)) {
+      sw <- jaspStatsNg::js_shapiro_safe(x_fin)
       sw_w <- as.numeric(sw$statistic)
       sw_p <- as.numeric(sw$p.value)
     }

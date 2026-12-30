@@ -4,6 +4,10 @@ MODULE <- jaspNg::jasp_module(
   name = "jaspDescriptivesNg",
   version = "0.1.0",
   analyses = list(
-    Descriptives = Descriptives
+    Descriptives           = Descriptives,
+    raincloudPlots         = raincloudPlots,
+    DescriptivesTimeSeries = DescriptivesTimeSeries,
+    flexplot               = flexplot,
+    jaspPlotBuilder        = jaspPlotBuilder
   )
 )
