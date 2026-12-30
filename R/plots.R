@@ -2,23 +2,9 @@
 # Delegates all standard chart families onto canonical `jaspGraphsNg` builders for 1:1
 # Vega-Lite v6 parity with Python `jasp-descriptives` (`jasp_graphs`).
 
-.normalize_palette <- function(color_palette) {
-  if (is.null(color_palette) || length(color_palette) == 0L) return(NULL)
-  p <- tolower(trimws(as.character(color_palette)[1L]))
-  if (!nzchar(p)) return(NULL)
-  if (identical(p, "colorblind2")) return("colorblindalt")
-  p
-}
-
-.heatmap_color_scheme <- function(color_palette) {
-  p <- .normalize_palette(color_palette)
-  if (is.null(p)) return("blues")
-  switch(p, viridis = "viridis", gray = "greys", grey = "greys", "blues")
-}
-
 .bin_breaks_jasp <- function(x, bw_type = "sturges", manual_bins = 30L) {
   x <- x[is.finite(x)]
-  if (length(x) < 2L || stats::sd(x) == 0) return(NULL)
+  if (length(x) < 2L || all(x == x[1L])) return(NULL)
   jaspGraphsNg::jg_histogram_bin_edges(
     x,
     bin_width_type = bw_type,
@@ -188,7 +174,7 @@
     show_jitter       = isTRUE(show_jitter),
     label_outliers    = isTRUE(label_outliers),
     use_color_palette = isTRUE(use_color_palette),
-    color_palette     = .normalize_palette(color_palette),
+    color_palette     = color_palette,
     quantiles_type    = as.integer(quantiles_type),
     selectable        = TRUE,
     width             = 460L,
@@ -206,19 +192,15 @@
                                    scale_type = "density",
                                    hist_position = "stack",
                                    cat_type = "count",
-                                   transparency = 20,
+                                   transparency = 0.2,
                                    color_palette = "colorblind") {
-  alpha <- max(0.05, min(1.0, 1.0 - as.numeric(transparency) / 100.0))
+  tr <- as.numeric(transparency)[1L]
+  if (is.finite(tr) && tr > 1.0) tr <- tr / 100.0
+  alpha <- max(0.05, min(1.0, 1.0 - if (is.finite(tr)) tr else 0.2))
   has_sep <- !is.null(sep_vec)
   sep_title <- if (nzchar(sep_label)) sep_label else "Group"
-  norm_pal <- .normalize_palette(color_palette)
-  pal <- jaspGraphsNg::jg_palette(norm_pal)
   color_scale_sep <- function(lvls) {
-    if (!is.null(pal) && length(pal) > 0L) {
-      jaspGraphsNg::vl_scale(domain = as.list(lvls), range = as.list(rep_len(pal, max(1L, length(lvls)))))
-    } else {
-      jaspGraphsNg::waiver()
-    }
+    jaspGraphsNg::jg_discrete_color_scale(lvls, palette_name = color_palette)
   }
 
   if (!isTRUE(is_numeric_var)) {
@@ -270,7 +252,7 @@
           y_label        = y_title,
           group_label    = sep_title,
           position       = "dodge",
-          color_palette  = norm_pal,
+          color_palette  = color_palette,
           width          = 460L,
           height         = 320L
         )
@@ -310,8 +292,8 @@
     dfs <- list()
     for (sl in sep_lvls) {
       sub <- if (has_sep) x[sv == sl] else x
-      if (length(sub) < 2L || stats::sd(sub) == 0) next
-      d <- stats::density(sub, n = 200L)
+      if (length(sub) < 2L || all(sub == sub[1L])) next
+      d <- jaspGraphsNg::jg_fft_kde(sub, n_grid = 256L)
       p_df <- data.frame(x = as.numeric(d$x), density = as.numeric(d$y), stringsAsFactors = FALSE)
       if (has_sep) p_df$sep <- sl
       dfs[[length(dfs) + 1L]] <- p_df
@@ -402,7 +384,7 @@
     counts = as.numeric(tbl),
     category_order = names(tbl),
     category_label = label,
-    color_palette = .normalize_palette(color_palette),
+    color_palette = color_palette,
     show_labels = TRUE,
     width = 420L,
     height = 320L
@@ -554,7 +536,7 @@
     percentages    = pct_mat,
     item_order     = valid_items,
     category_order = all_lvls,
-    color_palette  = .normalize_palette(color_palette),
+    color_palette  = color_palette,
     show_labels    = TRUE,
     x_label        = "Percentage",
     y_label        = "",
@@ -631,7 +613,7 @@
         y_label         = v_label,
         annotate        = isTRUE(display_value),
         value_format    = if (identical(stat, "length")) ".0f" else ".2f",
-        color_scheme    = .heatmap_color_scheme(color_palette),
+        color_scheme    = jaspGraphsNg::jg_resolve_continuous_scheme(color_palette),
         domain_mid      = NULL,
         auto_text_color = TRUE,
         font_size       = fsize,
@@ -661,12 +643,7 @@
   hdf <- do.call(rbind, rows)
   leg <- if (isTRUE(show_legend)) jaspGraphsNg::vl_legend(title = val_label) else NULL
   val_dom <- c(intersect(val_ord, unique(hdf$val)), sort(setdiff(unique(hdf$val), val_ord)))
-  pal <- jaspGraphsNg::jg_palette(.normalize_palette(color_palette))
-  c_scale <- if (!is.null(pal) && length(pal) > 0L) {
-    jaspGraphsNg::vl_scale(domain = as.list(val_dom), range = as.list(rep_len(pal, max(1L, length(val_dom)))))
-  } else {
-    jaspGraphsNg::waiver()
-  }
+  c_scale <- jaspGraphsNg::jg_discrete_color_scale(val_dom, palette_name = color_palette)
   tiles <- jaspGraphsNg::vl_chart(hdf) |>
     jaspGraphsNg::vl_mark_rect() |>
     jaspGraphsNg::vl_encode(

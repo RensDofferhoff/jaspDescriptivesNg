@@ -286,3 +286,64 @@ test_that("Layer 5: Unstructured text columns compute Valid/Missing without fact
   expect_true("freq/grp" %in% node_ids)
   expect_false(any(grepl("notes", node_ids, fixed = TRUE)))
 })
+
+test_that("Layer 6: Consolidated opt_ci, opt_proportion, jg_fft_kde extreme-scale mode, and jaspGraphsNg palettes", {
+  td <- tempfile("jasp_desc_l6_")
+  dir.create(td)
+  on.exit(unlink(td, recursive = TRUE), add = TRUE)
+
+  set.seed(123)
+  base_x <- stats::rnorm(30, mean = 5.0, sd = 1.2)
+  df <- data.frame(
+    x    = base_x,
+    xbig = base_x * 1e100,
+    y    = base_x * 0.7 + stats::rnorm(30, sd = 0.5),
+    grp  = factor(rep(c("G1", "G2"), each = 15), levels = c("G1", "G2")),
+    rowg = factor(rep(c("R1", "R2", "R3"), times = 10), levels = c("R1", "R2", "R3")),
+    stringsAsFactors = FALSE
+  )
+  ds <- jaspNg::jasp_dataset_from_df(df, file.path(td, "l6.arrow"))
+
+  # Percentage CI levels, proportion transparency (40 vs 0.4), separated density + histogram, colorblindAlt + gray
+  res_dens <- jaspNg::jasp_test_run(
+    jaspDescriptivesNg::Descriptives,
+    ds,
+    list(
+      variables = c("x", "xbig", "y"),
+      descriptivesTableTransposed = TRUE,
+      mode = TRUE,
+      meanCi = TRUE, meanCiLevel = 90,
+      sdCi = TRUE, sdCiLevel = "90%",
+      varianceCi = TRUE, varianceCiLevel = 90,
+      qqPlot = TRUE, qqPlotCi = TRUE, qqPlotCiLevel = "90%",
+      scatterPlot = TRUE, scatterPlotRegressionLine = TRUE,
+      scatterPlotRegressionLineCi = TRUE, scatterPlotRegressionLineCiLevel = 90,
+      densityPlot = TRUE, densityPlotSeparate = "grp",
+      densityPlotType = "density", densityPlotTransparency = 40,
+      heatmapPlot = TRUE, heatmapHorizontalAxis = "grp", heatmapVerticalAxis = "rowg",
+      colorPalette = "colorblindAlt"
+    )
+  )
+  jaspNg::expect_valid_document(res_dens$document)
+  rows <- res_dens$table("stats")$rows
+  by_var <- stats::setNames(rows, vapply(rows, function(r) r$var, character(1L)))
+  expect_true(is.finite(by_var[["xbig"]]$mode))
+  expect_equal(by_var[["xbig"]]$mode / 1e100, by_var[["x"]]$mode, tolerance = 1e-6)
+  expect_true(is.finite(by_var[["x"]]$mean_ci_lo) && is.finite(by_var[["x"]]$sd_ci_lo))
+  expect_true("plots/density/x" %in% res_dens$node_ids)
+  expect_true("plots/heatmap/x" %in% res_dens$node_ids)
+
+  res_hist <- jaspNg::jasp_test_run(
+    jaspDescriptivesNg::Descriptives,
+    ds,
+    list(
+      variables = c("x"),
+      densityPlot = TRUE, densityPlotSeparate = "grp",
+      densityPlotType = "histogram", customHistogramPosition = "identity",
+      densityPlotTransparency = 0.4,
+      colorPalette = "gray"
+    )
+  )
+  jaspNg::expect_valid_document(res_hist$document)
+  expect_true("plots/density/x" %in% res_hist$node_ids)
+})

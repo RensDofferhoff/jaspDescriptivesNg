@@ -1,28 +1,15 @@
 # Statistical engine for `jaspDescriptivesNg` — exact Classic `jaspDescriptives` parity.
 
-.norm_ci_d <- function(v) {
-  v <- as.numeric(v)[1L]
-  if (is.finite(v) && v > 1.0 && v < 100.0) v / 100.0 else v
-}
-
-.make_fn_d <- function(texts) {
-  if (is.null(texts) || length(texts) == 0L) return(NULL)
-  texts <- as.character(unlist(texts, use.names = FALSE))
-  texts <- unique(texts[nzchar(texts)])
-  if (length(texts) == 0L) return(NULL)
-  lapply(seq_along(texts), function(i) jaspNg::jasp_footnote(paste0("fn", i), texts[i]))
-}
-
 #' Continuous mode via KDE peak (exact grid argmax — avoids Classic off-by-1 diff bug).
 .mode_continuous <- function(x) {
   x <- x[is.finite(x)]
   n <- length(x)
   if (n == 0L) return(NA_real_)
   if (n == 1L) return(x[1L])
-  if (stats::sd(x) == 0) return(x[1L])
-  bw <- stats::bw.nrd0(x)
+  if (all(x == x[1L])) return(x[1L])
+  bw <- jaspGraphsNg::jg_bw_nrd0(x)
   if (!is.finite(bw) || bw <= 0) return(x[1L])
-  fn <- stats::density(x, bw = bw, n = 32768L)
+  fn <- jaspGraphsNg::jg_fft_kde(x, n_grid = 32768L, bw = bw)
   as.numeric(fn$x[which.max(fn$y)])
 }
 

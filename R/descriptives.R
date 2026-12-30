@@ -39,13 +39,13 @@ DescriptivesOptions <- jaspNg::jasp_options(
   shapiro_wilk_test                                   = jaspNg::opt_bool(default = FALSE),
   # Confidence intervals
   mean_ci                                             = jaspNg::opt_bool(default = FALSE),
-  mean_ci_level                                       = jaspNg::opt_number(default = 0.95, min = 0.001, max = 99.99),
+  mean_ci_level                                       = jaspNg::opt_ci(default = 0.95),
   mean_ci_method                                      = jaspNg::opt_enum(c("oneSampleTTest", "normalModel", "bootstrap"), default = "oneSampleTTest"),
   sd_ci                                               = jaspNg::opt_bool(default = FALSE),
-  sd_ci_level                                         = jaspNg::opt_number(default = 0.95, min = 0.001, max = 99.99),
+  sd_ci_level                                         = jaspNg::opt_ci(default = 0.95),
   sd_ci_method                                        = jaspNg::opt_enum(c("chiSquaredModel", "bootstrap"), default = "chiSquaredModel"),
   variance_ci                                         = jaspNg::opt_bool(default = FALSE),
-  variance_ci_level                                   = jaspNg::opt_number(default = 0.95, min = 0.001, max = 99.99),
+  variance_ci_level                                   = jaspNg::opt_ci(default = 0.95),
   variance_ci_method                                  = jaspNg::opt_enum(c("chiSquaredModel", "bootstrap"), default = "chiSquaredModel"),
   ci_bootstrap_samples                                = jaspNg::opt_int(default = 1000L, min = 100L),
   # Percentiles / quantiles
@@ -65,14 +65,14 @@ DescriptivesOptions <- jaspNg::jasp_options(
   correlation_plots                                   = jaspNg::opt_bool(default = FALSE),
   qq_plot                                             = jaspNg::opt_bool(default = FALSE),
   qq_plot_ci                                          = jaspNg::opt_bool(default = FALSE),
-  qq_plot_ci_level                                    = jaspNg::opt_number(default = 0.95, min = 0.001, max = 99.99),
+  qq_plot_ci_level                                    = jaspNg::opt_ci(default = 0.95),
   interval_plot                                       = jaspNg::opt_bool(default = FALSE),
   dot_plot                                            = jaspNg::opt_bool(default = FALSE),
   pie_chart                                           = jaspNg::opt_bool(default = FALSE),
   pareto_plot                                         = jaspNg::opt_bool(default = FALSE),
   pareto_add_count_variable                           = jaspNg::opt_var(default = NULL),
   pareto_plot_rule                                    = jaspNg::opt_bool(default = FALSE),
-  pareto_plot_rule_ci                                 = jaspNg::opt_number(default = 0.8, min = 0.01, max = 99.99),
+  pareto_plot_rule_ci                                 = jaspNg::opt_ci(default = 0.8),
   pareto_plot_tilt_x_axis_labels                      = jaspNg::opt_bool(default = FALSE),
   pareto_shift_accumulation_line                      = jaspNg::opt_bool(default = FALSE),
   box_plot                                            = jaspNg::opt_bool(default = FALSE),
@@ -87,11 +87,11 @@ DescriptivesOptions <- jaspNg::jasp_options(
   scatter_plot_legend                                 = jaspNg::opt_bool(default = TRUE),
   scatter_plot_regression_line                        = jaspNg::opt_bool(default = TRUE),
   scatter_plot_regression_line_ci                     = jaspNg::opt_bool(default = TRUE),
-  scatter_plot_regression_line_ci_level               = jaspNg::opt_number(default = 0.95, min = 0.001, max = 99.99),
+  scatter_plot_regression_line_ci_level               = jaspNg::opt_ci(default = 0.95),
   scatter_plot_regression_line_type                   = jaspNg::opt_enum(c("linear", "smooth"), default = "linear"),
   density_plot                                        = jaspNg::opt_bool(default = FALSE),
   density_plot_separate                               = jaspNg::opt_var(default = NULL),
-  density_plot_transparency                           = jaspNg::opt_number(default = 20.0, min = 0.0, max = 100.0),
+  density_plot_transparency                           = jaspNg::opt_proportion(default = 0.2),
   density_plot_type                                   = jaspNg::opt_enum(c("density", "histogram"), default = "density"),
   density_plot_categorical_type                       = jaspNg::opt_enum(c("count", "prop", "condProp"), default = "count"),
   custom_histogram_position                           = jaspNg::opt_enum(c("stack", "dodge", "identity"), default = "stack"),
@@ -183,9 +183,9 @@ Descriptives <- jaspNg::jasp_analysis(
   }
   want_any_q <- isTRUE(opts$median) || isTRUE(opts$quartiles) || length(eq_probs) > 0L || length(pct_vals) > 0L
 
-  m_ci_lvl <- .norm_ci_d(opts$mean_ci_level)
-  s_ci_lvl <- .norm_ci_d(opts$sd_ci_level)
-  v_ci_lvl <- .norm_ci_d(opts$variance_ci_level)
+  m_ci_lvl <- opts$mean_ci_level
+  s_ci_lvl <- opts$sd_ci_level
+  v_ci_lvl <- opts$variance_ci_level
 
   # Build stat spec definitions (shared between transposed and non-transposed layouts)
   stat_defs <- list()
@@ -399,7 +399,7 @@ Descriptives <- jaspNg::jasp_analysis(
   if (any_ordinal_qtype) {
     main_fns <- c(main_fns, "For ordinal variables, quantile type 3 was used because the selected type is not supported.")
   }
-  main_fn_nodes <- .make_fn_d(main_fns)
+  main_fn_nodes <- unique(main_fns)
 
   if (isTRUE(opts$descriptives_table_transposed)) {
     # Variables as rows, statistics as columns
@@ -557,7 +557,7 @@ Descriptives <- jaspNg::jasp_analysis(
           if (length(parsed$rows) > 0L) {
             tid <- if (is.null(lv)) sprintf("stem/%s", pv$slug) else sprintf("stem/%s_%d", pv$slug, li)
             ttl <- if (is.null(lv)) sprintf("Stem and Leaf \u2014 %s", pv$label) else sprintf("Stem and Leaf \u2014 %s (%s)", pv$label, lv)
-            report$table(tid, ttl, columns = stem_cols, rows = parsed$rows, footnotes = .make_fn_d(parsed$footnote))
+            report$table(tid, ttl, columns = stem_cols, rows = parsed$rows, footnotes = parsed$footnote)
           }
         }
       }
@@ -565,7 +565,7 @@ Descriptives <- jaspNg::jasp_analysis(
   }
 
   # Plots
-  qq_ci <- if (isTRUE(opts$qq_plot_ci)) .norm_ci_d(opts$qq_plot_ci_level) else NULL
+  qq_ci <- if (isTRUE(opts$qq_plot_ci)) opts$qq_plot_ci_level else NULL
   cat_vars <- Filter(function(v) !isTRUE(per_var[[v]]$is_num) && !isTRUE(per_var[[v]]$is_unstr), opts$variables)
   pal_name <- opts$color_palette
 
@@ -771,7 +771,7 @@ Descriptives <- jaspNg::jasp_analysis(
 
   # Scatter plots (preserving split_lvls order & honoring colorPalette)
   if (isTRUE(opts$scatter_plot) && length(numeric_vars) >= 2L) {
-    scat_ci_lvl <- .norm_ci_d(opts$scatter_plot_regression_line_ci_level)
+    scat_ci_lvl <- opts$scatter_plot_regression_line_ci_level
     scat_w <- if (has_split && isTRUE(opts$scatter_plot_legend)) 620L else 540L
     for (i in seq_len(length(numeric_vars) - 1L)) {
       for (j in seq.int(i + 1L, length(numeric_vars))) {
@@ -787,7 +787,7 @@ Descriptives <- jaspNg::jasp_analysis(
             row_ids         = rids[ok],
             groups          = if (has_split) split_col[ok] else NULL,
             group_order     = if (has_split) split_lvls else NULL,
-            color_palette   = .normalize_palette(pal_name),
+            color_palette   = pal_name,
             x_label         = pv1$label,
             y_label         = pv2$label,
             group_label     = if (has_split) split_lbl else "Group",
