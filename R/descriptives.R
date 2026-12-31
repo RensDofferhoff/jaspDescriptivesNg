@@ -116,20 +116,21 @@ DescriptivesOptions <- jaspNg::jasp_options(
 
 #' Parse `graphics::stem()` output into structured `(rows, footnote)` for a 3-col JASP table.
 .parse_stem_and_leaf <- function(x, scale = 1.0) {
-  lines <- utils::capture.output(graphics::stem(x, scale = scale))
-  fn_txt <- NULL
-  rows <- list()
-  for (ln in lines) {
-    if (grepl("decimal point", ln, ignore.case = TRUE)) {
-      fn_txt <- trimws(ln)
-    } else if (grepl("\\|", ln)) {
-      parts <- strsplit(ln, "\\|", fixed = FALSE)[[1L]]
-      st <- trimws(parts[1L])
-      lf <- if (length(parts) >= 2L) trimws(paste(parts[-1L], collapse = "|")) else ""
-      rows[[length(rows) + 1L]] <- list(stem = st, sep = "|", leaf = lf)
-    }
-  }
-  list(rows = rows, footnote = fn_txt)
+  lines <- jaspNg::jasp_with_sandbox_guards(single_core = FALSE, null_device = TRUE, {
+    utils::capture.output(graphics::stem(x, scale = scale))
+  })
+  fn_idx <- grep("decimal point", lines, ignore.case = TRUE)
+  fn_txt <- if (length(fn_idx) > 0L) trimws(lines[fn_idx[length(fn_idx)]]) else NULL
+  pipe_lines <- lines[grepl("\\|", lines) & !grepl("decimal point", lines, ignore.case = TRUE)]
+  if (length(pipe_lines) == 0L) return(list(rows = data.frame(), footnote = fn_txt))
+  parts <- strsplit(pipe_lines, "\\|", fixed = FALSE)
+  rows_df <- data.frame(
+    stem = vapply(parts, function(p) trimws(p[1L]), character(1L)),
+    sep  = rep("|", length(parts)),
+    leaf = vapply(parts, function(p) if (length(p) >= 2L) trimws(paste(p[-1L], collapse = "|")) else "", character(1L)),
+    stringsAsFactors = FALSE
+  )
+  list(rows = rows_df, footnote = fn_txt)
 }
 
 #' Descriptive Statistics analysis (`jaspDescriptivesNg`).
@@ -171,7 +172,7 @@ Descriptives <- jaspNg::jasp_analysis(
 
   qtype <- as.integer(opts$quantiles_type)
   pct_vals <- if (isTRUE(opts$percentiles) && length(opts$percentile_values) > 0L) {
-    pv <- suppressWarnings(as.numeric(unlist(opts$percentile_values, use.names = FALSE)))
+    pv <- jaspNg::jasp_to_numeric(unlist(opts$percentile_values, use.names = FALSE))
     sort(unique(pv[is.finite(pv) & pv >= 0 & pv <= 100]))
   } else {
     numeric(0)
@@ -315,7 +316,7 @@ Descriptives <- jaspNg::jasp_analysis(
       want_any_quantile = if (!is_num && isTRUE(is_ord)) want_any_q else NULL
     )
     if (is_num && (want_mean_ci_boot || want_sd_ci_boot || want_var_ci_boot)) {
-      x_num <- suppressWarnings(as.numeric(raw_vec))
+      x_num <- jaspNg::jasp_to_numeric(raw_vec)
       x_fin <- x_num[is.finite(x_num)]
       if (want_mean_ci_boot) {
         mci <- .compute_mean_boot_ci_step(x_fin, m_ci_lvl, boot_n_arg)
@@ -354,25 +355,20 @@ Descriptives <- jaspNg::jasp_analysis(
       is_num = is_num, is_ord = is_ord, is_unstr = is_unstr, levels = lvls_v
     )
 
+    record_entry <- function(col_sub, lvl_lbl) {
+      st <- eval_var_desc(col_sub, is_num, is_ord, is_unstr, lvls_v)
+      if (isTRUE(st$empty_num)) any_empty_num <<- TRUE
+      if (isTRUE(st$mode_multi)) any_mode_multi <<- TRUE
+      if (isTRUE(opts$mean_geometric) && isTRUE(st$nonpos_geo)) any_nonpos_geo <<- TRUE
+      if (isTRUE(opts$mean_harmonic) && isTRUE(st$nonpos_harm)) any_nonpos_harm <<- TRUE
+      if (isTRUE(st$ordinal_qtype_fn)) any_ordinal_qtype <<- TRUE
+      entries[[length(entries) + 1L]] <<- list(var_lbl = vlbl, lvl_lbl = lvl_lbl, st = st)
+    }
+
     if (has_split) {
-      for (lv in split_lvls) {
-        idx <- !is.na(split_col) & split_col == lv
-        st <- eval_var_desc(col_raw[idx], is_num, is_ord, is_unstr, lvls_v)
-        if (isTRUE(st$empty_num)) any_empty_num <- TRUE
-        if (isTRUE(st$mode_multi)) any_mode_multi <- TRUE
-        if (isTRUE(opts$mean_geometric) && isTRUE(st$nonpos_geo)) any_nonpos_geo <- TRUE
-        if (isTRUE(opts$mean_harmonic) && isTRUE(st$nonpos_harm)) any_nonpos_harm <- TRUE
-        if (isTRUE(st$ordinal_qtype_fn)) any_ordinal_qtype <- TRUE
-        entries[[length(entries) + 1L]] <- list(var_lbl = vlbl, lvl_lbl = lv, st = st)
-      }
+      for (lv in split_lvls) record_entry(col_raw[!is.na(split_col) & split_col == lv], lv)
     } else {
-      st <- eval_var_desc(col_raw, is_num, is_ord, is_unstr, lvls_v)
-      if (isTRUE(st$empty_num)) any_empty_num <- TRUE
-      if (isTRUE(st$mode_multi)) any_mode_multi <- TRUE
-      if (isTRUE(opts$mean_geometric) && isTRUE(st$nonpos_geo)) any_nonpos_geo <- TRUE
-      if (isTRUE(opts$mean_harmonic) && isTRUE(st$nonpos_harm)) any_nonpos_harm <- TRUE
-      if (isTRUE(st$ordinal_qtype_fn)) any_ordinal_qtype <- TRUE
-      entries[[length(entries) + 1L]] <- list(var_lbl = vlbl, lvl_lbl = "", st = st)
+      record_entry(col_raw, "")
     }
   }
 
@@ -458,37 +454,26 @@ Descriptives <- jaspNg::jasp_analysis(
       uvals <- unique(pv$raw[!is.na(pv$raw) & nzchar(as.character(pv$raw))])
       if (!pv$is_num || length(uvals) <= max_dist) {
         lvls_ord <- if (!is.null(pv$levels)) pv$levels else jaspNg::jasp_factor_levels(pv$raw)
+        base_fcols <- list(
+          jaspNg::jasp_col("level", pv$label, "string"),
+          jaspNg::jasp_col("frequency", "Frequency", "int"),
+          jaspNg::jasp_col("percent", "Percent", "number"),
+          jaspNg::jasp_col("valid_percent", "Valid Percent", "number"),
+          jaspNg::jasp_col("cumulative_percent", "Cumulative Percent", "number")
+        )
         if (has_split) {
-          frows <- list()
-          for (lv in split_lvls) {
-            idx <- !is.na(split_col) & split_col == lv
-            sub_rows <- .compute_freq_table(pv$raw[idx], levels_order = lvls_ord)
-            for (sr in sub_rows) {
-              sr$factor <- lv
-              frows[[length(frows) + 1L]] <- sr
-            }
-          }
-          fcols <- list(
-            jaspNg::jasp_col("factor", split_lbl, "string", combine_above = TRUE),
-            jaspNg::jasp_col("level", pv$label, "string"),
-            jaspNg::jasp_col("frequency", "Frequency", "int"),
-            jaspNg::jasp_col("percent", "Percent", "number"),
-            jaspNg::jasp_col("valid_percent", "Valid Percent", "number"),
-            jaspNg::jasp_col("cumulative_percent", "Cumulative Percent", "number")
-          )
+          f_df <- do.call(rbind, lapply(split_lvls, function(lv) {
+            sub_df <- .compute_freq_table(pv$raw[!is.na(split_col) & split_col == lv], levels_order = lvls_ord)
+            cbind(factor = rep(lv, nrow(sub_df)), sub_df, stringsAsFactors = FALSE)
+          }))
+          fcols <- c(list(jaspNg::jasp_col("factor", split_lbl, "string", combine_above = TRUE)), base_fcols)
         } else {
-          frows <- .compute_freq_table(pv$raw, levels_order = lvls_ord)
-          fcols <- list(
-            jaspNg::jasp_col("level", pv$label, "string"),
-            jaspNg::jasp_col("frequency", "Frequency", "int"),
-            jaspNg::jasp_col("percent", "Percent", "number"),
-            jaspNg::jasp_col("valid_percent", "Valid Percent", "number"),
-            jaspNg::jasp_col("cumulative_percent", "Cumulative Percent", "number")
-          )
+          f_df <- .compute_freq_table(pv$raw, levels_order = lvls_ord)
+          fcols <- base_fcols
         }
         report$table(
           sprintf("freq/%s", pv$slug), sprintf("Frequencies for %s", pv$label),
-          columns = fcols, rows = frows
+          columns = fcols, rows = f_df
         )
       }
     }
@@ -501,29 +486,22 @@ Descriptives <- jaspNg::jasp_analysis(
       list(jaspNg::jasp_col("var", "Variable", "string")),
       lapply(seq_along(numeric_vars), function(j) jaspNg::jasp_col(paste0("c", j), num_lbls[j], "number"))
     )
-    assoc_rows_from_mat <- function(m, labels) {
-      k <- ncol(m)
-      rows <- vector("list", k)
-      for (i in seq_len(k)) {
-        r <- list(var = labels[i])
-        for (j in seq_len(k)) {
-          r[[paste0("c", j)]] <- as.numeric(m[i, j])
-        }
-        rows[[i]] <- r
-      }
-      rows
+    assoc_df_from_mat <- function(m, labels) {
+      out <- as.data.frame(m, stringsAsFactors = FALSE)
+      names(out) <- paste0("c", seq_len(ncol(m)))
+      cbind(var = labels, out, stringsAsFactors = FALSE)
     }
     emit_assoc <- function(sub_df, tag_suffix = "", title_suffix = "") {
-      mat <- do.call(cbind, lapply(numeric_vars, function(cn) as.numeric(sub_df[[cn]])))
+      mat <- do.call(cbind, lapply(numeric_vars, function(cn) jaspNg::jasp_to_numeric(sub_df[[cn]])))
       if (isTRUE(opts$correlation)) {
         cmat <- .compute_assoc_matrix(mat, kind = "correlation", use_method = opts$association_matrix_use)
         report$table(paste0("correlation", tag_suffix), paste0("Correlation", title_suffix),
-                     columns = assoc_cols, rows = assoc_rows_from_mat(cmat, num_lbls))
+                     columns = assoc_cols, rows = assoc_df_from_mat(cmat, num_lbls))
       }
       if (isTRUE(opts$covariance)) {
         vmat <- .compute_assoc_matrix(mat, kind = "covariance", use_method = opts$association_matrix_use)
         report$table(paste0("covariance", tag_suffix), paste0("Covariance", title_suffix),
-                     columns = assoc_cols, rows = assoc_rows_from_mat(vmat, num_lbls))
+                     columns = assoc_cols, rows = assoc_df_from_mat(vmat, num_lbls))
       }
     }
     if (has_split) {
@@ -539,6 +517,19 @@ Descriptives <- jaspNg::jasp_analysis(
 
   # Structured per-split Stem-and-Leaf tables (3 cols: Stem | | Leaf + decimal footnote)
   split_iter <- if (has_split) as.list(split_lvls) else list(NULL)
+  split_mask <- function(lv) if (is.null(lv)) rep(TRUE, nrow(df)) else (!is.na(split_col) & split_col == lv)
+  emit_split_plots <- function(id_base, title_base, build_fn, width = NULL, height = NULL) {
+    for (li in seq_along(split_iter)) {
+      lv <- split_iter[[li]]
+      spec <- build_fn(split_mask(lv))
+      if (!is.null(spec)) {
+        pid <- if (is.null(lv)) id_base else sprintf("%s_%d", id_base, li)
+        ptl <- if (is.null(lv)) title_base else sprintf("%s (%s)", title_base, lv)
+        report$plot(pid, ptl, spec, width = width %||% spec$width %||% 480L, height = height %||% spec$height %||% 360L)
+      }
+    }
+  }
+
   if (isTRUE(opts$stem_and_leaf)) {
     stem_cols <- list(
       jaspNg::jasp_col("stem", "Stem", "string"),
@@ -549,12 +540,11 @@ Descriptives <- jaspNg::jasp_analysis(
       pv <- per_var[[v]]
       for (li in seq_along(split_iter)) {
         lv <- split_iter[[li]]
-        idx <- if (is.null(lv)) rep(TRUE, nrow(df)) else (!is.na(split_col) & split_col == lv)
-        x <- as.numeric(pv$raw[idx])
+        x <- jaspNg::jasp_to_numeric(pv$raw[split_mask(lv)])
         x <- x[is.finite(x)]
         if (length(x) >= 2L) {
           parsed <- .parse_stem_and_leaf(x, scale = opts$stem_and_leaf_scale)
-          if (length(parsed$rows) > 0L) {
+          if (nrow(parsed$rows) > 0L) {
             tid <- if (is.null(lv)) sprintf("stem/%s", pv$slug) else sprintf("stem/%s_%d", pv$slug, li)
             ttl <- if (is.null(lv)) sprintf("Stem and Leaf \u2014 %s", pv$label) else sprintf("Stem and Leaf \u2014 %s (%s)", pv$label, lv)
             report$table(tid, ttl, columns = stem_cols, rows = parsed$rows, footnotes = parsed$footnote)
@@ -575,50 +565,38 @@ Descriptives <- jaspNg::jasp_analysis(
 
     # Distribution plots (per split level when splitBy is set)
     if (isTRUE(opts$distribution_plots)) {
-      for (li in seq_along(split_iter)) {
-        lv <- split_iter[[li]]
-        idx <- if (is.null(lv)) rep(TRUE, nrow(df)) else (!is.na(split_col) & split_col == lv)
-        spec <- .plot_distribution(
+      emit_split_plots(
+        sprintf("plots/dist/%s", pv$slug), sprintf("Distribution Plot \u2014 %s", pv$label),
+        function(idx) .plot_distribution(
           pv$raw[idx], pv$label, pv$is_num,
           levels_order = pv$levels,
           show_density = opts$distribution_and_correlation_plot_density,
           show_rug     = opts$distribution_and_correlation_plot_rug_marks,
           bw_type      = opts$distribution_and_correlation_plot_histogram_bin_width_type,
           manual_bins  = opts$distribution_and_correlation_plot_histogram_manual_number_of_bins
-        )
-        if (!is.null(spec)) {
-          pid <- if (is.null(lv)) sprintf("plots/dist/%s", pv$slug) else sprintf("plots/dist/%s_%d", pv$slug, li)
-          ptl <- if (is.null(lv)) sprintf("Distribution Plot \u2014 %s", pv$label) else sprintf("Distribution Plot \u2014 %s (%s)", pv$label, lv)
-          report$plot(
-            pid, ptl, spec,
-            width = if (pv$is_num) 440L else 460L,
-            height = if (pv$is_num) 300L else 320L
-          )
-        }
-      }
+        ),
+        width = if (pv$is_num) 440L else 460L, height = if (pv$is_num) 300L else 320L
+      )
     }
 
     # Q-Q plots (uses jaspGraphsNg default y_label = "Standardized sample quantiles")
     if (isTRUE(opts$qq_plot) && pv$is_num) {
-      for (li in seq_along(split_iter)) {
-        lv <- split_iter[[li]]
-        idx <- if (is.null(lv)) rep(TRUE, nrow(df)) else (!is.na(split_col) & split_col == lv)
-        x <- as.numeric(pv$raw)
-        ok <- idx & is.finite(x)
-        if (sum(ok) >= 3L && stats::sd(x[ok]) > 0) {
-          spec <- jaspGraphsNg::jg_qq_plot(
-            residuals = x[ok], row_ids = rids[ok], ci_level = qq_ci, selectable = TRUE
-          )
-          pid <- if (is.null(lv)) sprintf("plots/qq/%s", pv$slug) else sprintf("plots/qq/%s_%d", pv$slug, li)
-          ptl <- if (is.null(lv)) sprintf("Q-Q Plot \u2014 %s", pv$label) else sprintf("Q-Q Plot \u2014 %s (%s)", pv$label, lv)
-          report$plot(pid, ptl, spec, width = 440L, height = 320L)
-        }
-      }
+      x_all <- jaspNg::jasp_to_numeric(pv$raw)
+      emit_split_plots(
+        sprintf("plots/qq/%s", pv$slug), sprintf("Q-Q Plot \u2014 %s", pv$label),
+        function(idx) {
+          ok <- idx & is.finite(x_all)
+          if (sum(ok) >= 3L && stats::sd(x_all[ok]) > 0) {
+            jaspGraphsNg::jg_qq_plot(residuals = x_all[ok], row_ids = rids[ok], ci_level = qq_ci, selectable = TRUE)
+          }
+        },
+        width = 440L, height = 320L
+      )
     }
 
     # Boxplots (preserving dataset split factor order & honoring colorPalette)
     if (isTRUE(opts$box_plot) && pv$is_num) {
-      x <- as.numeric(pv$raw); ok <- is.finite(x)
+      x <- jaspNg::jasp_to_numeric(pv$raw); ok <- is.finite(x)
       if (has_split) ok <- ok & !is.na(split_col) & nzchar(split_col)
       if (sum(ok) >= 2L) {
         grp <- if (has_split) split_col[ok] else rep("Total", sum(ok))
@@ -643,10 +621,9 @@ Descriptives <- jaspNg::jasp_analysis(
       sep_v <- if (!is.null(opts$density_plot_separate) && nzchar(opts$density_plot_separate)) opts$density_plot_separate else NULL
       sep_lbl <- if (!is.null(sep_v)) data$display_name(sep_v) else ""
       sep_ord <- if (!is.null(sep_v)) jaspNg::jasp_factor_levels(df[[sep_v]]) else NULL
-      for (li in seq_along(split_iter)) {
-        lv <- split_iter[[li]]
-        idx <- if (is.null(lv)) rep(TRUE, nrow(df)) else (!is.na(split_col) & split_col == lv)
-        spec <- .plot_custom_frequency(
+      emit_split_plots(
+        sprintf("plots/density/%s", pv$slug), sprintf("Frequency Plot \u2014 %s", pv$label),
+        function(idx) .plot_custom_frequency(
           raw_vec        = pv$raw[idx],
           label          = pv$label,
           is_numeric_var = pv$is_num,
@@ -659,36 +636,23 @@ Descriptives <- jaspNg::jasp_analysis(
           cat_type       = opts$density_plot_categorical_type,
           transparency   = opts$density_plot_transparency,
           color_palette  = pal_name
-        )
-        if (!is.null(spec)) {
-          pid <- if (is.null(lv)) sprintf("plots/density/%s", pv$slug) else sprintf("plots/density/%s_%d", pv$slug, li)
-          ptl <- if (is.null(lv)) sprintf("Frequency Plot \u2014 %s", pv$label) else sprintf("Frequency Plot \u2014 %s (%s)", pv$label, lv)
-          report$plot(
-            pid, ptl, spec,
-            width = if (pv$is_num) 440L else 460L,
-            height = if (pv$is_num) 300L else 320L
-          )
-        }
-      }
+        ),
+        width = if (pv$is_num) 440L else 460L, height = if (pv$is_num) 300L else 320L
+      )
     }
 
     # Dot plots (scale & categorical, preserving factor order)
     if (isTRUE(opts$dot_plot)) {
-      for (li in seq_along(split_iter)) {
-        lv <- split_iter[[li]]
-        idx <- if (is.null(lv)) rep(TRUE, nrow(df)) else (!is.na(split_col) & split_col == lv)
-        spec <- .plot_dot(pv$raw[idx], pv$label, is_numeric_var = pv$is_num, row_ids = rids[idx], levels_order = pv$levels)
-        if (!is.null(spec)) {
-          pid <- if (is.null(lv)) sprintf("plots/dot/%s", pv$slug) else sprintf("plots/dot/%s_%d", pv$slug, li)
-          ptl <- if (is.null(lv)) sprintf("Dot Plot \u2014 %s", pv$label) else sprintf("Dot Plot \u2014 %s (%s)", pv$label, lv)
-          report$plot(pid, ptl, spec, width = 460L, height = 300L)
-        }
-      }
+      emit_split_plots(
+        sprintf("plots/dot/%s", pv$slug), sprintf("Dot Plot \u2014 %s", pv$label),
+        function(idx) .plot_dot(pv$raw[idx], pv$label, is_numeric_var = pv$is_num, row_ids = rids[idx], levels_order = pv$levels),
+        width = 460L, height = 300L
+      )
     }
 
     # Interval plots (preserving split_lvls order)
     if (isTRUE(opts$interval_plot) && pv$is_num) {
-      x <- as.numeric(pv$raw); ok <- is.finite(x)
+      x <- jaspNg::jasp_to_numeric(pv$raw); ok <- is.finite(x)
       if (has_split) ok <- ok & !is.na(split_col) & nzchar(split_col)
       if (sum(ok) >= 2L) {
         lvls <- if (has_split) split_lvls else "Total"
@@ -697,7 +661,7 @@ Descriptives <- jaspNg::jasp_analysis(
           sub_x <- if (has_split) x[ok & split_col == lv] else x[ok]
           if (length(sub_x) < 2L) next
           ci <- .mean_ci_jasp(sub_x, 0.95, "normalModel")
-          gl <- c(gl, lv); means <- c(means, mean(sub_x)); lo <- c(lo, ci[1L]); hi <- c(hi, ci[2L])
+          gl <- c(gl, lv); means <- c(means, jaspStatsNg::js_safe_mean(sub_x)); lo <- c(lo, ci[1L]); hi <- c(hi, ci[2L])
         }
         if (length(gl) >= 1L) {
           spec <- jaspGraphsNg::jg_descriptives_interval(
@@ -712,61 +676,46 @@ Descriptives <- jaspNg::jasp_analysis(
 
     # Pie charts (preserving factor order & honoring colorPalette)
     if (isTRUE(opts$pie_chart) && !pv$is_num) {
-      for (li in seq_along(split_iter)) {
-        lv <- split_iter[[li]]
-        idx <- if (is.null(lv)) rep(TRUE, nrow(df)) else (!is.na(split_col) & split_col == lv)
-        spec <- .plot_pie(pv$raw[idx], pv$label, levels_order = pv$levels, color_palette = pal_name)
-        if (!is.null(spec)) {
-          pid <- if (is.null(lv)) sprintf("plots/pie/%s", pv$slug) else sprintf("plots/pie/%s_%d", pv$slug, li)
-          ptl <- if (is.null(lv)) sprintf("Pie Chart \u2014 %s", pv$label) else sprintf("Pie Chart \u2014 %s (%s)", pv$label, lv)
-          report$plot(pid, ptl, spec, width = 420L, height = 320L)
-        }
-      }
+      emit_split_plots(
+        sprintf("plots/pie/%s", pv$slug), sprintf("Pie Chart \u2014 %s", pv$label),
+        function(idx) .plot_pie(pv$raw[idx], pv$label, levels_order = pv$levels, color_palette = pal_name),
+        width = 420L, height = 320L
+      )
     }
 
     # Pareto plots (categorical, per split level)
     if (isTRUE(opts$pareto_plot) && !pv$is_num) {
       c_var <- if (!is.null(opts$pareto_add_count_variable) && nzchar(opts$pareto_add_count_variable)) opts$pareto_add_count_variable else NULL
-      for (li in seq_along(split_iter)) {
-        lv <- split_iter[[li]]
-        idx <- if (is.null(lv)) rep(TRUE, nrow(df)) else (!is.na(split_col) & split_col == lv)
-        spec <- .plot_pareto(
+      emit_split_plots(
+        sprintf("plots/pareto/%s", pv$slug), sprintf("Pareto Plot \u2014 %s", pv$label),
+        function(idx) .plot_pareto(
           pv$raw[idx], pv$label,
           count_vec   = if (!is.null(c_var)) df[[c_var]][idx] else NULL,
           show_rule   = opts$pareto_plot_rule,
           rule_ci     = opts$pareto_plot_rule_ci,
           shift_line  = opts$pareto_shift_accumulation_line,
           tilt_labels = opts$pareto_plot_tilt_x_axis_labels
-        )
-        if (!is.null(spec)) {
-          pid <- if (is.null(lv)) sprintf("plots/pareto/%s", pv$slug) else sprintf("plots/pareto/%s_%d", pv$slug, li)
-          ptl <- if (is.null(lv)) sprintf("Pareto Plot \u2014 %s", pv$label) else sprintf("Pareto Plot \u2014 %s (%s)", pv$label, lv)
-          report$plot(pid, ptl, spec, width = 480L, height = 320L)
-        }
-      }
+        ),
+        width = 480L, height = 320L
+      )
     }
   }
 
   # Correlation matrix plots (upper triangle + diagonal histograms + independent scales)
   if (isTRUE(opts$correlation_plots) && length(numeric_vars) >= 2L) {
     n_lbls <- vapply(numeric_vars, function(x) data$display_name(x), character(1L))
-    for (li in seq_along(split_iter)) {
-      lv <- split_iter[[li]]
-      idx <- if (is.null(lv)) rep(TRUE, nrow(df)) else (!is.na(split_col) & split_col == lv)
-      spec <- .plot_correlation_matrix(
+    sz <- min(840L, max(320L, 200L * length(numeric_vars)))
+    emit_split_plots(
+      "plots/corr_matrix", "Correlation Plot",
+      function(idx) .plot_correlation_matrix(
         df[idx, , drop = FALSE], numeric_vars, n_lbls,
         show_density = opts$distribution_and_correlation_plot_density,
         show_rug     = opts$distribution_and_correlation_plot_rug_marks,
         bw_type      = opts$distribution_and_correlation_plot_histogram_bin_width_type,
         manual_bins  = opts$distribution_and_correlation_plot_histogram_manual_number_of_bins
-      )
-      if (!is.null(spec)) {
-        sz <- min(840L, max(320L, 200L * length(numeric_vars)))
-        pid <- if (is.null(lv)) "plots/corr_matrix" else sprintf("plots/corr_matrix_%d", li)
-        ptl <- if (is.null(lv)) "Correlation Plot" else sprintf("Correlation Plot (%s)", lv)
-        report$plot(pid, ptl, spec, width = sz, height = sz)
-      }
-    }
+      ),
+      width = sz, height = sz
+    )
   }
 
   # Scatter plots (preserving split_lvls order & honoring colorPalette)
@@ -777,7 +726,7 @@ Descriptives <- jaspNg::jasp_analysis(
       for (j in seq.int(i + 1L, length(numeric_vars))) {
         v1 <- numeric_vars[i]; v2 <- numeric_vars[j]
         pv1 <- per_var[[v1]]; pv2 <- per_var[[v2]]
-        x1 <- as.numeric(df[[v1]]); x2 <- as.numeric(df[[v2]])
+        x1 <- jaspNg::jasp_to_numeric(df[[v1]]); x2 <- jaspNg::jasp_to_numeric(df[[v2]])
         ok <- is.finite(x1) & is.finite(x2)
         if (has_split) ok <- ok & !is.na(split_col) & nzchar(split_col)
         if (sum(ok) >= 3L) {
@@ -817,24 +766,18 @@ Descriptives <- jaspNg::jasp_analysis(
   # Likert plots (diverging centered via jaspGraphsNg::jg_likert)
   if (isTRUE(opts$likert_plot) && length(cat_vars) >= 1L) {
     c_lbls <- vapply(cat_vars, function(x) per_var[[x]]$label, character(1L))
-    c_lvls_map <- lapply(cat_vars, function(x) per_var[[x]]$levels)
-    names(c_lvls_map) <- cat_vars
-    for (li in seq_along(split_iter)) {
-      lv <- split_iter[[li]]
-      idx <- if (is.null(lv)) rep(TRUE, nrow(df)) else (!is.na(split_col) & split_col == lv)
-      spec <- .plot_likert(
+    c_lvls_map <- stats::setNames(lapply(cat_vars, function(x) per_var[[x]]$levels), cat_vars)
+    emit_split_plots(
+      "plots/likert", "Likert Plot",
+      function(idx) .plot_likert(
         df[idx, , drop = FALSE], cat_vars, c_lbls,
         levels_map = c_lvls_map,
         font_size_opt = opts$likert_plot_adjustable_font_size,
         assume_same_level = opts$likert_plot_assume_variables_same_level,
         color_palette = pal_name
-      )
-      if (!is.null(spec)) {
-        pid <- if (is.null(lv)) "plots/likert" else sprintf("plots/likert_%d", li)
-        ptl <- if (is.null(lv)) "Likert Plot" else sprintf("Likert Plot (%s)", lv)
-        report$plot(pid, ptl, spec, width = 520L, height = max(180L, min(640L, 44L * length(cat_vars) + 60L)))
-      }
-    }
+      ),
+      width = 520L, height = max(180L, min(640L, 44L * length(cat_vars) + 60L))
+    )
   }
 
   # Tile heatmaps (preserving factor orders, discrete mode, ratio/font/palette)
@@ -848,10 +791,9 @@ Descriptives <- jaspNg::jasp_analysis(
     for (v in opts$variables) {
       pv <- per_var[[v]]
       stat <- if (pv$is_num) opts$heatmap_statistic_continuous else opts$heatmap_statistic_discrete
-      for (li in seq_along(split_iter)) {
-        lv <- split_iter[[li]]
-        idx <- if (is.null(lv)) rep(TRUE, nrow(df)) else (!is.na(split_col) & split_col == lv)
-        spec <- .plot_heatmap(
+      emit_split_plots(
+        sprintf("plots/heatmap/%s", pv$slug), sprintf("Heatmap \u2014 %s", pv$label),
+        function(idx) .plot_heatmap(
           pv$raw[idx], df[[h_v]][idx], df[[v_v]][idx],
           val_label = pv$label, h_label = h_lbl, v_label = v_lbl,
           is_numeric_var = pv$is_num, stat = stat,
@@ -861,12 +803,7 @@ Descriptives <- jaspNg::jasp_analysis(
           text_rel_size = opts$heatmap_display_value_relative_text_size,
           color_palette = pal_name
         )
-        if (!is.null(spec)) {
-          pid <- if (is.null(lv)) sprintf("plots/heatmap/%s", pv$slug) else sprintf("plots/heatmap/%s_%d", pv$slug, li)
-          ptl <- if (is.null(lv)) sprintf("Heatmap \u2014 %s", pv$label) else sprintf("Heatmap \u2014 %s (%s)", pv$label, lv)
-          report$plot(pid, ptl, spec, width = spec$width %||% 480L, height = spec$height %||% 360L)
-        }
-      }
+      )
     }
   }
 

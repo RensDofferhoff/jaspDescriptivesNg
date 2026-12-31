@@ -811,6 +811,14 @@ PlotBuilderOptions <- jaspNg::jasp_options(
     u_rot         <- if (only_y_univar) isTRUE(tab$rotateYLabel) else isTRUE(tab$rotateXLabel)
     horiz_u       <- xor(only_y_univar, flip)
 
+    encode_u <- function(ch, u_enc, val_enc, u2_enc = NULL, off_enc = NULL, ...) {
+      if (horiz_u) {
+        ch |> jaspGraphsNg::vl_encode(y = u_enc, y2 = u2_enc, x = val_enc, yOffset = off_enc, ...)
+      } else {
+        ch |> jaspGraphsNg::vl_encode(x = u_enc, x2 = u2_enc, y = val_enc, xOffset = off_enc, ...)
+      }
+    }
+
     layers_u <- list()
     active_any_u <- FALSE
 
@@ -856,22 +864,13 @@ PlotBuilderOptions <- jaspNg::jasp_options(
               ga <- u_arr[c_col == cl]
               cnts <- if (length(ga) > 0L) as.integer(graphics::hist(ga, breaks = edges, plot = FALSE)$counts) else integer(length(edges) - 1L)
               h_parts[[length(h_parts) + 1L]] <- data.frame(
-                b0        = u_fmt(edges[-length(edges)]),
-                b1        = u_fmt(edges[-1L]),
-                count     = cnts,
-                `__color` = rep(cl, length(cnts)),
-                check.names = FALSE,
-                stringsAsFactors = FALSE
+                b0 = u_fmt(edges[-length(edges)]), b1 = u_fmt(edges[-1L]), count = cnts,
+                `__color` = rep(cl, length(cnts)), check.names = FALSE, stringsAsFactors = FALSE
               )
             }
           } else {
             cnts <- as.integer(graphics::hist(u_arr, breaks = edges, plot = FALSE)$counts)
-            h_parts[[1L]] <- data.frame(
-              b0    = u_fmt(edges[-length(edges)]),
-              b1    = u_fmt(edges[-1L]),
-              count = cnts,
-              stringsAsFactors = FALSE
-            )
+            h_parts[[1L]] <- data.frame(b0 = u_fmt(edges[-length(edges)]), b1 = u_fmt(edges[-1L]), count = cnts, stringsAsFactors = FALSE)
           }
           hdf <- do.call(rbind, h_parts)
           b_enc <- if (!isTRUE(u_is_temporal)) {
@@ -879,28 +878,15 @@ PlotBuilderOptions <- jaspNg::jasp_options(
           } else {
             jaspGraphsNg::vl_field("b0", type = u_vl_t, axis = val_axis, title = u_eff_title)
           }
-          ch_h <- jaspGraphsNg::vl_chart(hdf)
-          ch_h <- if (isTRUE(tab$blackHistogramOutline)) {
-            ch_h |> jaspGraphsNg::vl_mark_bar(opacity = tab$alphaHistogramPlotBuilder, stroke = "#222222", clip = TRUE)
-          } else {
-            ch_h |> jaspGraphsNg::vl_mark_bar(opacity = tab$alphaHistogramPlotBuilder, clip = TRUE)
-          }
-          ch_h <- if (horiz_u) {
-            ch_h |> jaspGraphsNg::vl_encode(
-              y     = b_enc,
-              y2    = jaspGraphsNg::vl_field("b1"),
-              x     = jaspGraphsNg::vl_q("count", title = cnt_title, stack = NULL),
-              color = color_enc()
-            )
-          } else {
-            ch_h |> jaspGraphsNg::vl_encode(
-              x     = b_enc,
-              x2    = jaspGraphsNg::vl_field("b1"),
-              y     = jaspGraphsNg::vl_q("count", title = cnt_title, stack = NULL),
-              color = color_enc()
-            )
-          }
-          layers_u[[length(layers_u) + 1L]] <- ch_h
+          ch_h <- jaspGraphsNg::vl_chart(hdf) |> jaspGraphsNg::vl_mark_bar(
+            opacity = tab$alphaHistogramPlotBuilder,
+            stroke  = if (isTRUE(tab$blackHistogramOutline)) "#222222" else NULL,
+            clip    = TRUE
+          )
+          layers_u[[length(layers_u) + 1L]] <- encode_u(
+            ch_h, b_enc, jaspGraphsNg::vl_q("count", title = cnt_title, stack = NULL),
+            u2_enc = jaspGraphsNg::vl_field("b1"), color = color_enc()
+          )
         }
 
         if (isTRUE(tab$addDensity) && length(u_arr) >= 2L && (max(u_arr) - min(u_arr)) > 0.0) {
@@ -930,30 +916,17 @@ PlotBuilderOptions <- jaspNg::jasp_options(
             } else {
               jaspGraphsNg::vl_field("u", type = u_vl_t, axis = val_axis, title = u_eff_title)
             }
-            if (horiz_u) {
-              layers_u[[length(layers_u) + 1L]] <- jaspGraphsNg::vl_chart(ddf) |>
-                jaspGraphsNg::vl_mark_area(orient = "horizontal", opacity = tab$alphaDensityPlotBuilder * 0.55, clip = TRUE) |>
-                jaspGraphsNg::vl_encode(y = u_d_enc, x = jaspGraphsNg::vl_q("d", title = cnt_title, stack = NULL), fill = fill_enc())
-              layers_u[[length(layers_u) + 1L]] <- jaspGraphsNg::vl_chart(ddf) |>
-                jaspGraphsNg::vl_mark_line(strokeWidth = d_lw, clip = TRUE) |>
-                jaspGraphsNg::vl_encode(
-                  y     = u_d_enc,
-                  x     = jaspGraphsNg::vl_q("d", title = cnt_title),
-                  order = jaspGraphsNg::vl_field("u", type = u_vl_t),
-                  color = color_enc(force_black = isTRUE(tab$blackDensityOutline))
-                )
-            } else {
-              layers_u[[length(layers_u) + 1L]] <- jaspGraphsNg::vl_chart(ddf) |>
-                jaspGraphsNg::vl_mark_area(opacity = tab$alphaDensityPlotBuilder * 0.55, clip = TRUE) |>
-                jaspGraphsNg::vl_encode(x = u_d_enc, y = jaspGraphsNg::vl_q("d", title = cnt_title, stack = NULL), fill = fill_enc())
-              layers_u[[length(layers_u) + 1L]] <- jaspGraphsNg::vl_chart(ddf) |>
-                jaspGraphsNg::vl_mark_line(strokeWidth = d_lw, clip = TRUE) |>
-                jaspGraphsNg::vl_encode(
-                  x     = u_d_enc,
-                  y     = jaspGraphsNg::vl_q("d", title = cnt_title),
-                  color = color_enc(force_black = isTRUE(tab$blackDensityOutline))
-                )
-            }
+            layers_u[[length(layers_u) + 1L]] <- encode_u(
+              jaspGraphsNg::vl_chart(ddf) |>
+                jaspGraphsNg::vl_mark_area(orient = if (horiz_u) "horizontal" else NULL, opacity = tab$alphaDensityPlotBuilder * 0.55, clip = TRUE),
+              u_d_enc, jaspGraphsNg::vl_q("d", title = cnt_title, stack = NULL), fill = fill_enc()
+            )
+            layers_u[[length(layers_u) + 1L]] <- encode_u(
+              jaspGraphsNg::vl_chart(ddf) |> jaspGraphsNg::vl_mark_line(strokeWidth = d_lw, clip = TRUE),
+              u_d_enc, jaspGraphsNg::vl_q("d", title = cnt_title),
+              order = if (horiz_u) jaspGraphsNg::vl_field("u", type = u_vl_t) else NULL,
+              color = color_enc(force_black = isTRUE(tab$blackDensityOutline))
+            )
           }
         }
       }
@@ -969,6 +942,7 @@ PlotBuilderOptions <- jaspNg::jasp_options(
         "Count"
       }
       cat_ax <- make_axis_and_title(u_title, is_num = FALSE, rotate = u_rot, pct = FALSE)$axis
+      cat_u_enc <- jaspGraphsNg::vl_n("cat", sort = u_levels, axis = cat_ax, title = u_title)
 
       if (isTRUE(tab$addBarStack) && has_color && !isTRUE(color_is_num)) {
         active_any_u <- TRUE
@@ -988,21 +962,10 @@ PlotBuilderOptions <- jaspNg::jasp_options(
           }
         }
         bdf <- do.call(rbind, b_parts)
-        ch_bs <- jaspGraphsNg::vl_chart(bdf) |> jaspGraphsNg::vl_mark_bar(opacity = tab$alphaBarStack, clip = TRUE)
-        ch_bs <- if (horiz_u) {
-          ch_bs |> jaspGraphsNg::vl_encode(
-            y     = jaspGraphsNg::vl_n("cat", sort = u_levels, axis = cat_ax, title = u_title),
-            x     = jaspGraphsNg::vl_q("val", title = cnt_title, stack = "zero"),
-            color = color_enc()
-          )
-        } else {
-          ch_bs |> jaspGraphsNg::vl_encode(
-            x     = jaspGraphsNg::vl_n("cat", sort = u_levels, axis = cat_ax, title = u_title),
-            y     = jaspGraphsNg::vl_q("val", title = cnt_title, stack = "zero"),
-            color = color_enc()
-          )
-        }
-        layers_u[[length(layers_u) + 1L]] <- ch_bs
+        layers_u[[length(layers_u) + 1L]] <- encode_u(
+          jaspGraphsNg::vl_chart(bdf) |> jaspGraphsNg::vl_mark_bar(opacity = tab$alphaBarStack, clip = TRUE),
+          cat_u_enc, jaspGraphsNg::vl_q("val", title = cnt_title, stack = "zero"), color = color_enc()
+        )
       } else {
         active_any_u <- TRUE
         c_col <- if (has_color && !isTRUE(color_is_num)) as.character(panel_df[["__color"]]) else character(0)
@@ -1031,29 +994,16 @@ PlotBuilderOptions <- jaspNg::jasp_options(
         adf <- do.call(rbind, agg_parts)
 
         encode_u_cat <- function(ch, with_offset = TRUE, col_override = NULL, text_lbl = FALSE) {
-          c_e <- col_override %||% color_enc()
           off_enc <- if (isTRUE(with_offset) && has_color && !isTRUE(color_is_num)) {
             jaspGraphsNg::vl_n("__color", sort = color_levels)
           } else {
             NULL
           }
-          if (horiz_u) {
-            ch |> jaspGraphsNg::vl_encode(
-              y       = jaspGraphsNg::vl_n("cat", sort = u_levels, axis = cat_ax, title = u_title),
-              x       = jaspGraphsNg::vl_q("val", title = cnt_title),
-              yOffset = off_enc,
-              color   = c_e,
-              text    = if (isTRUE(text_lbl)) jaspGraphsNg::vl_text("lbl") else NULL
-            )
-          } else {
-            ch |> jaspGraphsNg::vl_encode(
-              x       = jaspGraphsNg::vl_n("cat", sort = u_levels, axis = cat_ax, title = u_title),
-              y       = jaspGraphsNg::vl_q("val", title = cnt_title),
-              xOffset = off_enc,
-              color   = c_e,
-              text    = if (isTRUE(text_lbl)) jaspGraphsNg::vl_text("lbl") else NULL
-            )
-          }
+          encode_u(
+            ch, cat_u_enc, jaspGraphsNg::vl_q("val", title = cnt_title), off_enc = off_enc,
+            color = col_override %||% color_enc(),
+            text  = if (isTRUE(text_lbl)) jaspGraphsNg::vl_text("lbl") else NULL
+          )
         }
 
         want_bar <- isTRUE(tab$addCountBar) || !(isTRUE(tab$addCountDot) || isTRUE(tab$addCountLine) ||
@@ -1116,97 +1066,52 @@ PlotBuilderOptions <- jaspNg::jasp_options(
   x_is_cont <- isTRUE(x_is_num) || isTRUE(x_is_temporal)
   y_is_cont <- isTRUE(y_is_num) || isTRUE(y_is_temporal)
 
-  if (x_is_cont) {
-    x_num_raw <- as.numeric(panel_df[["__x_num"]])
-    x_ax_res <- make_axis_and_title(
-      x_title, is_num = x_is_num, is_temp = x_is_temporal, meta = x_meta,
-      breaks = x_breaks, rotate = isTRUE(tab$rotateXLabel), pct = isTRUE(tab$asPercentage)
-    )
-    x_axis_obj <- x_ax_res$axis; x_eff_title <- x_ax_res$title
-    x_scale <- if (isTRUE(x_is_temporal)) {
-      NULL
-    } else if (!is.null(x_lim)) {
-      jaspGraphsNg::vl_scale(domain = x_lim, zero = FALSE)
+  setup_axis <- function(is_cont, is_num, is_temp, meta, title, levels, lim, breaks, rot, num_col, str_col) {
+    if (is_cont) {
+      num_raw <- as.numeric(panel_df[[num_col]])
+      ax_res <- make_axis_and_title(title, is_num = is_num, is_temp = is_temp, meta = meta,
+                                    breaks = breaks, rotate = rot, pct = isTRUE(tab$asPercentage))
+      sc <- if (isTRUE(is_temp)) NULL else if (!is.null(lim)) jaspGraphsNg::vl_scale(domain = lim, zero = FALSE) else jaspGraphsNg::vl_scale(zero = FALSE)
+      sp <- if (!is.null(lim) && !isTRUE(is_temp)) lim[2L] - lim[1L] else if (length(num_raw) > 1L) max(num_raw) - min(num_raw) else 1.0
+      if (!is.finite(sp) || sp <= 0.0) sp <- 1.0
     } else {
-      jaspGraphsNg::vl_scale(zero = FALSE)
+      to_idx <- stats::setNames(seq.int(0L, length.out = length(levels)), levels)
+      num_raw <- as.numeric(unname(to_idx[as.character(panel_df[[str_col]])]))
+      num_raw[is.na(num_raw)] <- 0.0
+      ax_res <- make_axis_and_title(title, is_num = FALSE, rotate = rot, tick_labels = levels)
+      sc <- jaspGraphsNg::vl_scale(domain = c(-0.5, max(0.5, length(levels) - 0.5)), zero = FALSE)
+      sp <- 1.0
     }
-    x_span <- if (!is.null(x_lim) && !isTRUE(x_is_temporal)) {
-      x_lim[2L] - x_lim[1L]
-    } else if (length(x_num_raw) > 1L) {
-      max(x_num_raw) - min(x_num_raw)
-    } else {
-      1.0
-    }
-    if (!is.finite(x_span) || x_span <= 0.0) x_span <- 1.0
-  } else {
-    x_str_raw <- as.character(panel_df[["__x_str"]])
-    x_to_idx <- stats::setNames(seq.int(0L, length.out = length(x_levels)), x_levels)
-    x_num_raw <- as.numeric(unname(x_to_idx[x_str_raw]))
-    x_num_raw[is.na(x_num_raw)] <- 0.0
-    x_ax_res <- make_axis_and_title(x_title, is_num = FALSE, rotate = isTRUE(tab$rotateXLabel), tick_labels = x_levels)
-    x_axis_obj <- x_ax_res$axis; x_eff_title <- x_ax_res$title
-    x_scale <- jaspGraphsNg::vl_scale(domain = c(-0.5, max(0.5, length(x_levels) - 0.5)), zero = FALSE)
-    x_span <- 1.0
+    list(num = num_raw, axis = ax_res$axis, title = ax_res$title, scale = sc, span = sp,
+         vl_type = if (isTRUE(is_temp)) jaspGraphsNg::vl_type_for_column(meta) else "quantitative")
   }
 
-  if (y_is_cont) {
-    y_num_raw <- as.numeric(panel_df[["__y_num"]])
-    y_ax_res <- make_axis_and_title(
-      y_title, is_num = y_is_num, is_temp = y_is_temporal, meta = y_meta,
-      breaks = y_breaks, rotate = isTRUE(tab$rotateYLabel), pct = isTRUE(tab$asPercentage)
-    )
-    y_axis_obj <- y_ax_res$axis; y_eff_title <- y_ax_res$title
-    y_scale <- if (isTRUE(y_is_temporal)) {
-      NULL
-    } else if (!is.null(y_lim)) {
-      jaspGraphsNg::vl_scale(domain = y_lim, zero = FALSE)
-    } else {
-      jaspGraphsNg::vl_scale(zero = FALSE)
-    }
-    y_span <- if (!is.null(y_lim) && !isTRUE(y_is_temporal)) {
-      y_lim[2L] - y_lim[1L]
-    } else if (length(y_num_raw) > 1L) {
-      max(y_num_raw) - min(y_num_raw)
-    } else {
-      1.0
-    }
-    if (!is.finite(y_span) || y_span <= 0.0) y_span <- 1.0
-  } else {
-    y_str_raw <- as.character(panel_df[["__y_str"]])
-    y_to_idx <- stats::setNames(seq.int(0L, length.out = length(y_levels)), y_levels)
-    y_num_raw <- as.numeric(unname(y_to_idx[y_str_raw]))
-    y_num_raw[is.na(y_num_raw)] <- 0.0
-    y_ax_res <- make_axis_and_title(y_title, is_num = FALSE, rotate = isTRUE(tab$rotateYLabel), tick_labels = y_levels)
-    y_axis_obj <- y_ax_res$axis; y_eff_title <- y_ax_res$title
-    y_scale <- jaspGraphsNg::vl_scale(domain = c(-0.5, max(0.5, length(y_levels) - 0.5)), zero = FALSE)
-    y_span <- 1.0
-  }
-
-  x_vl_type <- if (isTRUE(x_is_temporal)) jaspGraphsNg::vl_type_for_column(x_meta) else "quantitative"
-  y_vl_type <- if (isTRUE(y_is_temporal)) jaspGraphsNg::vl_type_for_column(y_meta) else "quantitative"
+  ax_x <- setup_axis(x_is_cont, x_is_num, x_is_temporal, x_meta, x_title, x_levels, x_lim, x_breaks, isTRUE(tab$rotateXLabel), "__x_num", "__x_str")
+  ax_y <- setup_axis(y_is_cont, y_is_num, y_is_temporal, y_meta, y_title, y_levels, y_lim, y_breaks, isTRUE(tab$rotateYLabel), "__y_num", "__y_str")
+  x_num_raw <- ax_x$num; x_eff_title <- ax_x$title; x_span <- ax_x$span
+  y_num_raw <- ax_y$num; y_eff_title <- ax_y$title; y_span <- ax_y$span
 
   x_val_fmt <- function(v) if (isTRUE(x_is_temporal)) jaspNg::jasp_format_time_value(v, is_date = TRUE, format = "iso") else as.numeric(v)
   y_val_fmt <- function(v) if (isTRUE(y_is_temporal)) jaspNg::jasp_format_time_value(v, is_date = TRUE, format = "iso") else as.numeric(v)
 
-  x_ch <- function(field) {
-    if (!is.null(x_scale)) {
-      jaspGraphsNg::vl_field(field, type = x_vl_type, axis = x_axis_obj, title = x_eff_title, scale = x_scale)
+  make_ch <- function(ax, field) {
+    if (!is.null(ax$scale)) {
+      jaspGraphsNg::vl_field(field, type = ax$vl_type, axis = ax$axis, title = ax$title, scale = ax$scale)
     } else {
-      jaspGraphsNg::vl_field(field, type = x_vl_type, axis = x_axis_obj, title = x_eff_title)
+      jaspGraphsNg::vl_field(field, type = ax$vl_type, axis = ax$axis, title = ax$title)
     }
   }
-  y_ch <- function(field) {
-    if (!is.null(y_scale)) {
-      jaspGraphsNg::vl_field(field, type = y_vl_type, axis = y_axis_obj, title = y_eff_title, scale = y_scale)
-    } else {
-      jaspGraphsNg::vl_field(field, type = y_vl_type, axis = y_axis_obj, title = y_eff_title)
-    }
-  }
-  encode_xy <- function(ch, xf, yf, ...) {
+  x_ch <- function(field) make_ch(ax_x, field)
+  y_ch <- function(field) make_ch(ax_y, field)
+  encode_xy <- function(ch, xf = NULL, yf = NULL, x2f = NULL, y2f = NULL, ...) {
+    xe  <- if (!is.null(xf)) x_ch(xf) else NULL
+    ye  <- if (!is.null(yf)) y_ch(yf) else NULL
+    x2e <- if (!is.null(x2f)) jaspGraphsNg::vl_field(x2f) else NULL
+    y2e <- if (!is.null(y2f)) jaspGraphsNg::vl_field(y2f) else NULL
     if (flip) {
-      ch |> jaspGraphsNg::vl_encode(x = y_ch(yf), y = x_ch(xf), ...)
+      ch |> jaspGraphsNg::vl_encode(x = ye, x2 = y2e, y = xe, y2 = x2e, ...)
     } else {
-      ch |> jaspGraphsNg::vl_encode(x = x_ch(xf), y = y_ch(yf), ...)
+      ch |> jaspGraphsNg::vl_encode(x = xe, x2 = x2e, y = ye, y2 = y2e, ...)
     }
   }
 
@@ -1405,22 +1310,18 @@ PlotBuilderOptions <- jaspNg::jasp_options(
         idx_c <- which(x_num_raw == xv & (if (is.null(cl)) TRUE else (c_vals_chr == cl)) & is.finite(y_num_raw))
         if (length(idx_c) == 0L) next
         vals <- y_num_raw[idx_c]
-        qs <- unname(stats::quantile(vals, probs = c(0.25, 0.5, 0.75), type = 7L, names = FALSE))
-        iqr <- qs[3L] - qs[1L]
-        lo_f <- qs[1L] - coef_b * iqr; hi_f <- qs[3L] + coef_b * iqr
-        inl <- vals[vals >= lo_f & vals <= hi_f]
-        w_lo <- if (length(inl) > 0L) min(qs[1L], min(inl)) else qs[1L]
-        w_hi <- if (length(inl) > 0L) max(qs[3L], max(inl)) else qs[3L]
+        bs <- .tukey_box_stats(vals, coef = coef_b)
+        q1 <- unname(bs["q1"]); med <- unname(bs["median"]); q3 <- unname(bs["q3"])
+        w_lo <- unname(bs["ymin"]); w_hi <- unname(bs["ymax"])
+        iqr <- q3 - q1; lo_f <- q1 - coef_b * iqr; hi_f <- q3 + coef_b * iqr
         cx <- xv + if (!is.null(cl)) dodge_offset(cl, dodge_b) else 0.0
         cap_h <- bw_half * max(0.2, min(1.0, w_wh_b / max(0.1, w_box)))
 
-        rb <- data.frame(cx = cx, x_lo = cx - bw_half, x_hi = cx + bw_half, q1 = qs[1L], med = qs[2L], q3 = qs[3L], w_lo = w_lo, w_hi = w_hi)
-        rw <- data.frame(cx = c(cx, cx), v0 = c(w_lo, qs[3L]), v1 = c(qs[1L], w_hi))
+        rb <- data.frame(cx = cx, x_lo = cx - bw_half, x_hi = cx + bw_half, q1 = q1, med = med, q3 = q3, w_lo = w_lo, w_hi = w_hi)
+        rw <- data.frame(cx = c(cx, cx), v0 = c(w_lo, q3), v1 = c(q1, w_hi))
         rc <- data.frame(x0 = c(cx - cap_h, cx - cap_h), x1 = c(cx + cap_h, cx + cap_h), v = c(w_lo, w_hi))
         if (!is.null(cl)) {
-          rb[["__color"]] <- cl
-          rw[["__color"]] <- c(cl, cl)
-          rc[["__color"]] <- c(cl, cl)
+          rb[["__color"]] <- cl; rw[["__color"]] <- c(cl, cl); rc[["__color"]] <- c(cl, cl)
         }
         b_parts[[length(b_parts) + 1L]] <- rb
         wh_parts[[length(wh_parts) + 1L]] <- rw
@@ -1442,28 +1343,13 @@ PlotBuilderOptions <- jaspNg::jasp_options(
       wht_b <- isTRUE(tab$whiteOutlineBoxplot)
       ol_col <- if (blk_b) jaspGraphsNg::vl_value("#222222") else if (wht_b) jaspGraphsNg::vl_value("#FFFFFF") else color_enc()
       rect_stroke <- if (blk_b) "#222222" else if (wht_b) "#FFFFFF" else NULL
-      box_layers <- list()
-      if (flip) {
-        box_layers[[1L]] <- jaspGraphsNg::vl_chart(wdf) |> jaspGraphsNg::vl_mark_rule(strokeWidth = lw_b, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(x = y_ch("v0"), x2 = jaspGraphsNg::vl_field("v1"), y = x_ch("cx"), color = ol_col)
-        box_layers[[2L]] <- jaspGraphsNg::vl_chart(cdf) |> jaspGraphsNg::vl_mark_rule(strokeWidth = lw_b, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(x = y_ch("v"), y = x_ch("x0"), y2 = jaspGraphsNg::vl_field("x1"), color = ol_col)
-        box_layers[[3L]] <- jaspGraphsNg::vl_chart(bdf) |>
-          jaspGraphsNg::vl_mark_rect(opacity = tab$alphaBoxplotPlotBuilder, stroke = rect_stroke, strokeWidth = lw_b, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(x = y_ch("q1"), x2 = jaspGraphsNg::vl_field("q3"), y = x_ch("x_lo"), y2 = jaspGraphsNg::vl_field("x_hi"), fill = fill_enc())
-        box_layers[[4L]] <- jaspGraphsNg::vl_chart(bdf) |> jaspGraphsNg::vl_mark_rule(strokeWidth = lw_b + 0.8, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(x = y_ch("med"), y = x_ch("x_lo"), y2 = jaspGraphsNg::vl_field("x_hi"), color = ol_col)
-      } else {
-        box_layers[[1L]] <- jaspGraphsNg::vl_chart(wdf) |> jaspGraphsNg::vl_mark_rule(strokeWidth = lw_b, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(x = x_ch("cx"), y = y_ch("v0"), y2 = jaspGraphsNg::vl_field("v1"), color = ol_col)
-        box_layers[[2L]] <- jaspGraphsNg::vl_chart(cdf) |> jaspGraphsNg::vl_mark_rule(strokeWidth = lw_b, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(x = x_ch("x0"), x2 = jaspGraphsNg::vl_field("x1"), y = y_ch("v"), color = ol_col)
-        box_layers[[3L]] <- jaspGraphsNg::vl_chart(bdf) |>
-          jaspGraphsNg::vl_mark_rect(opacity = tab$alphaBoxplotPlotBuilder, stroke = rect_stroke, strokeWidth = lw_b, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(x = x_ch("x_lo"), x2 = jaspGraphsNg::vl_field("x_hi"), y = y_ch("q1"), y2 = jaspGraphsNg::vl_field("q3"), fill = fill_enc())
-        box_layers[[4L]] <- jaspGraphsNg::vl_chart(bdf) |> jaspGraphsNg::vl_mark_rule(strokeWidth = lw_b + 0.8, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(x = x_ch("x_lo"), x2 = jaspGraphsNg::vl_field("x_hi"), y = y_ch("med"), color = ol_col)
-      }
+      box_layers <- list(
+        encode_xy(jaspGraphsNg::vl_chart(wdf) |> jaspGraphsNg::vl_mark_rule(strokeWidth = lw_b, clip = TRUE), "cx", "v0", y2f = "v1", color = ol_col),
+        encode_xy(jaspGraphsNg::vl_chart(cdf) |> jaspGraphsNg::vl_mark_rule(strokeWidth = lw_b, clip = TRUE), "x0", "v", x2f = "x1", color = ol_col),
+        encode_xy(jaspGraphsNg::vl_chart(bdf) |> jaspGraphsNg::vl_mark_rect(opacity = tab$alphaBoxplotPlotBuilder, stroke = rect_stroke, strokeWidth = lw_b, clip = TRUE),
+                  "x_lo", "q1", x2f = "x_hi", y2f = "q3", fill = fill_enc()),
+        encode_xy(jaspGraphsNg::vl_chart(bdf) |> jaspGraphsNg::vl_mark_rule(strokeWidth = lw_b + 0.8, clip = TRUE), "x_lo", "med", x2f = "x_hi", color = ol_col)
+      )
       if (length(out_parts) > 0L) {
         odf <- do.call(rbind, out_parts)
         box_layers[[length(box_layers) + 1L]] <- encode_xy(
@@ -1518,40 +1404,35 @@ PlotBuilderOptions <- jaspNg::jasp_options(
     }
     if (length(v_parts) > 0L) {
       vdf <- do.call(rbind, v_parts)
-      v_layers <- list()
-      if (flip) {
-        v_layers[[1L]] <- jaspGraphsNg::vl_chart(vdf) |>
-          jaspGraphsNg::vl_mark_area(opacity = tab$alphaViolinPlotBuilder * 0.65, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(x = y_ch("y"), y = x_ch("x0"), y2 = jaspGraphsNg::vl_field("x1"), detail = jaspGraphsNg::vl_n("vid"), fill = fill_enc())
-      } else {
-        v_layers[[1L]] <- jaspGraphsNg::vl_chart(vdf) |>
-          jaspGraphsNg::vl_mark_area(orient = "horizontal", opacity = tab$alphaViolinPlotBuilder * 0.65, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(x = x_ch("x0"), x2 = jaspGraphsNg::vl_field("x1"), y = y_ch("y"), detail = jaspGraphsNg::vl_n("vid"), fill = fill_enc())
-      }
+      v_layers <- list(
+        encode_xy(
+          jaspGraphsNg::vl_chart(vdf) |>
+            jaspGraphsNg::vl_mark_area(orient = if (flip) NULL else "horizontal", opacity = tab$alphaViolinPlotBuilder * 0.65, clip = TRUE),
+          "x0", "y", x2f = "x1", detail = jaspGraphsNg::vl_n("vid"), fill = fill_enc()
+        )
+      )
       if (length(vq_parts) > 0L) {
         qdf <- do.call(rbind, vq_parts)
-        v_layers[[2L]] <- if (flip) {
-          jaspGraphsNg::vl_chart(qdf) |> jaspGraphsNg::vl_mark_rule(color = "#222222", strokeWidth = 1.0, clip = TRUE) |>
-            jaspGraphsNg::vl_encode(x = y_ch("y"), y = x_ch("x0"), y2 = jaspGraphsNg::vl_field("x1"))
-        } else {
-          jaspGraphsNg::vl_chart(qdf) |> jaspGraphsNg::vl_mark_rule(color = "#222222", strokeWidth = 1.0, clip = TRUE) |>
-            jaspGraphsNg::vl_encode(x = x_ch("x0"), x2 = jaspGraphsNg::vl_field("x1"), y = y_ch("y"))
-        }
+        v_layers[[2L]] <- encode_xy(
+          jaspGraphsNg::vl_chart(qdf) |> jaspGraphsNg::vl_mark_rule(color = "#222222", strokeWidth = 1.0, clip = TRUE),
+          "x0", "y", x2f = "x1"
+        )
       }
       layer_builders[["violin"]] <- v_layers
     }
   }
 
-  # 5. Summary geometries (Count, Sum, Mean, Median)
-  add_summary_family <- function(stat_key, field_name,
-                                 want_bar, dodge_bar, w_bar, a_bar,
-                                 want_dash, dodge_dash, w_dash, lw_dash, a_dash, blk_dash,
-                                 want_line, dodge_line, lw_line, a_line, blk_line,
-                                 want_area, dodge_area, a_area,
-                                 want_dot, dodge_dot, sz_dot, a_dot, blk_dot, wht_dot,
-                                 want_val, fs_val, acc_val, a_val, blk_val) {
+  # 5. Summary geometries (Count, Sum, Mean, Median) — lazy per-flag option access for optimal Salsa caching
+  add_summary_family <- function(stat_key, suffix, bar_w_opt, dash_w_opt) {
+    want_bar  <- isTRUE(tab[[paste0("add", suffix, "Bar")]])
+    want_dash <- isTRUE(tab[[paste0("add", suffix, "Dash")]])
+    want_line <- isTRUE(tab[[paste0("add", suffix, "Line")]])
+    want_area <- isTRUE(tab[[paste0("add", suffix, "Area")]])
+    want_dot  <- isTRUE(tab[[paste0("add", suffix, "Dot")]])
+    want_val  <- isTRUE(tab[[paste0("add", suffix, "Value")]])
     if (!(want_bar || want_dash || want_line || want_area || want_dot || want_val)) return(invisible(NULL))
-    eff_dodge <- if (want_bar) dodge_bar else if (want_dot) dodge_dot else dodge_line
+
+    eff_dodge <- if (want_bar) tab[[paste0("dodge", suffix, "Bar")]] else if (want_dot) tab[[paste0("dodge", suffix, "Dot")]] else tab[[paste0("dodge", suffix, "Line")]]
     sdf <- summary_groups_df(eff_dodge)
     if (is.null(sdf) || nrow(sdf) == 0L) return(invisible(NULL))
 
@@ -1559,126 +1440,90 @@ PlotBuilderOptions <- jaspNg::jasp_options(
       xs_u <- sort(unique(sdf$x_pos_num))
       if (length(xs_u) >= 2L) min(diff(xs_u)) else 86400.0
     }
-    bw_h <- if (isTRUE(x_is_temporal)) max(1.0, 0.35 * step_temporal() * w_bar / n_c_lvls) else max(0.05, min(0.4, 0.4 * w_bar / n_c_lvls))
 
     if (want_bar) {
+      w_bar <- tab[[bar_w_opt]]
+      bw_h <- if (isTRUE(x_is_temporal)) max(1.0, 0.35 * step_temporal() * w_bar / n_c_lvls) else max(0.05, min(0.4, 0.4 * w_bar / n_c_lvls))
       bdf_s <- sdf
       bdf_s$x0 <- x_val_fmt(sdf$x_pos_num - bw_h)
       bdf_s$x1 <- x_val_fmt(sdf$x_pos_num + bw_h)
       bdf_s$y0 <- rep(0.0, nrow(sdf))
-      bdf_s$y1 <- sdf[[field_name]]
+      bdf_s$y1 <- sdf[[stat_key]]
       layer_builders[[paste0(stat_key, "_bar")]] <<- list(
-        if (flip) {
-          jaspGraphsNg::vl_chart(bdf_s) |> jaspGraphsNg::vl_mark_rect(opacity = a_bar, clip = TRUE) |>
-            jaspGraphsNg::vl_encode(x = y_ch("y0"), x2 = jaspGraphsNg::vl_field("y1"), y = x_ch("x0"), y2 = jaspGraphsNg::vl_field("x1"), fill = fill_enc())
-        } else {
-          jaspGraphsNg::vl_chart(bdf_s) |> jaspGraphsNg::vl_mark_rect(opacity = a_bar, clip = TRUE) |>
-            jaspGraphsNg::vl_encode(x = x_ch("x0"), x2 = jaspGraphsNg::vl_field("x1"), y = y_ch("y0"), y2 = jaspGraphsNg::vl_field("y1"), fill = fill_enc())
-        }
+        encode_xy(jaspGraphsNg::vl_chart(bdf_s) |> jaspGraphsNg::vl_mark_rect(opacity = tab[[paste0("alpha", suffix, "Bar")]], clip = TRUE),
+                  "x0", "y0", x2f = "x1", y2f = "y1", fill = fill_enc())
       )
     }
     if (want_area) {
       layer_builders[[paste0(stat_key, "_area")]] <<- list(
-        encode_xy(jaspGraphsNg::vl_chart(sdf) |> jaspGraphsNg::vl_mark_area(opacity = a_area * 0.4, clip = TRUE), "x_pos", field_name, fill = fill_enc())
+        encode_xy(jaspGraphsNg::vl_chart(sdf) |> jaspGraphsNg::vl_mark_area(opacity = tab[[paste0("alpha", suffix, "Area")]] * 0.4, clip = TRUE),
+                  "x_pos", stat_key, fill = fill_enc())
       )
     }
     if (want_line) {
       layer_builders[[paste0(stat_key, "_line")]] <<- list(
         encode_xy(
-          jaspGraphsNg::vl_chart(sdf) |> jaspGraphsNg::vl_mark_line(strokeWidth = max(1.0, lw_line * 1.8), opacity = a_line, clip = TRUE),
-          "x_pos", field_name, order = jaspGraphsNg::vl_q("x_ord"), color = color_enc(force_black = blk_line)
+          jaspGraphsNg::vl_chart(sdf) |> jaspGraphsNg::vl_mark_line(
+            strokeWidth = max(1.0, tab[[paste0("linewidth", suffix, "Line")]] * 1.8),
+            opacity = tab[[paste0("alpha", suffix, "Line")]], clip = TRUE
+          ),
+          "x_pos", stat_key, order = jaspGraphsNg::vl_q("x_ord"),
+          color = color_enc(force_black = isTRUE(tab[[paste0("blackOutline", suffix, "Line")]]))
         )
       )
     }
     if (want_dash) {
+      w_dash <- tab[[dash_w_opt]]
       dh <- if (isTRUE(x_is_temporal)) max(1.0, 0.30 * step_temporal() * w_dash / n_c_lvls) else max(0.05, min(0.4, 0.35 * w_dash / n_c_lvls))
       ddf_s <- sdf
       ddf_s$x0 <- x_val_fmt(sdf$x_pos_num - dh)
       ddf_s$x1 <- x_val_fmt(sdf$x_pos_num + dh)
       layer_builders[[paste0(stat_key, "_dash")]] <<- list(
-        if (flip) {
-          jaspGraphsNg::vl_chart(ddf_s) |> jaspGraphsNg::vl_mark_rule(strokeWidth = max(1.5, lw_dash * 2.2), opacity = a_dash, clip = TRUE) |>
-            jaspGraphsNg::vl_encode(x = y_ch(field_name), y = x_ch("x0"), y2 = jaspGraphsNg::vl_field("x1"), color = color_enc(force_black = blk_dash))
-        } else {
-          jaspGraphsNg::vl_chart(ddf_s) |> jaspGraphsNg::vl_mark_rule(strokeWidth = max(1.5, lw_dash * 2.2), opacity = a_dash, clip = TRUE) |>
-            jaspGraphsNg::vl_encode(x = x_ch("x0"), x2 = jaspGraphsNg::vl_field("x1"), y = y_ch(field_name), color = color_enc(force_black = blk_dash))
-        }
+        encode_xy(
+          jaspGraphsNg::vl_chart(ddf_s) |> jaspGraphsNg::vl_mark_rule(
+            strokeWidth = max(1.5, tab[[paste0("linewidth", suffix, "Dash")]] * 2.2),
+            opacity = tab[[paste0("alpha", suffix, "Dash")]], clip = TRUE
+          ),
+          "x0", stat_key, x2f = "x1",
+          color = color_enc(force_black = isTRUE(tab[[paste0("blackOutline", suffix, "Dash")]]))
+        )
       )
     }
     if (want_dot) {
-      stroke_d <- if (blk_dot) "#222222" else if (wht_dot) "#FFFFFF" else NULL
+      stroke_d <- if (isTRUE(tab[[paste0("blackOutline", suffix, "Dot")]])) "#222222" else if (isTRUE(tab[[paste0("whiteOutline", suffix, "Dot")]])) "#FFFFFF" else NULL
       layer_builders[[paste0(stat_key, "_dot")]] <<- list(
         encode_xy(
-          jaspGraphsNg::vl_chart(sdf) |> jaspGraphsNg::vl_mark_circle(size = max(24.0, sz_dot^2 * 3.5), opacity = a_dot, stroke = stroke_d, clip = TRUE),
-          "x_pos", field_name, color = color_enc()
+          jaspGraphsNg::vl_chart(sdf) |> jaspGraphsNg::vl_mark_circle(
+            size = max(24.0, tab[[paste0("size", suffix, "Dot")]]^2 * 3.5),
+            opacity = tab[[paste0("alpha", suffix, "Dot")]], stroke = stroke_d, clip = TRUE
+          ),
+          "x_pos", stat_key, color = color_enc()
         )
       )
     }
     if (want_val) {
+      acc_val <- tab[[paste0("accuracy", suffix, "Value")]]
       vdf_s <- sdf
-      vdf_s$lbl <- vapply(sdf[[field_name]], function(v) .pb_format_accuracy(v, acc_val), character(1L))
+      vdf_s$lbl <- vapply(sdf[[stat_key]], function(v) .pb_format_accuracy(v, acc_val), character(1L))
       layer_builders[[paste0(stat_key, "_value")]] <<- list(
         encode_xy(
           jaspGraphsNg::vl_chart(vdf_s) |> jaspGraphsNg::vl_mark_text(
-            dy = if (!flip) -10 else 0, dx = if (flip) 12 else 0, opacity = a_val,
-            fontSize = max(8L, min(20L, as.integer(fs_val * 0.75))), clip = TRUE
+            dy = if (!flip) -10 else 0, dx = if (flip) 12 else 0,
+            opacity = tab[[paste0("alpha", suffix, "Value")]],
+            fontSize = max(8L, min(20L, as.integer(tab[[paste0("fontsize", suffix, "Value")]] * 0.75))), clip = TRUE
           ),
-          "x_pos", field_name, text = jaspGraphsNg::vl_text("lbl"), color = color_enc(force_black = blk_val)
+          "x_pos", stat_key, text = jaspGraphsNg::vl_text("lbl"),
+          color = color_enc(force_black = isTRUE(tab[[paste0("blackOutline", suffix, "Value")]]))
         )
       )
     }
     invisible(NULL)
   }
 
-  # Lazy option access: only read sub-parameters for enabled summary families (optimal Salsa caching!)
-  if (isTRUE(tab$addCountBar) || isTRUE(tab$addCountDash) || isTRUE(tab$addCountLine) ||
-      isTRUE(tab$addCountArea) || isTRUE(tab$addCountDot) || isTRUE(tab$addCountValue)) {
-    add_summary_family(
-      "count", "count",
-      isTRUE(tab$addCountBar), tab$dodgeCountBar, tab$barwidthCountBar, tab$alphaCountBar,
-      isTRUE(tab$addCountDash), tab$dodgeCountDash, tab$dashwidthCountDash, tab$linewidthCountDash, tab$alphaCountDash, isTRUE(tab$blackOutlineCountDash),
-      isTRUE(tab$addCountLine), tab$dodgeCountLine, tab$linewidthCountLine, tab$alphaCountLine, isTRUE(tab$blackOutlineCountLine),
-      isTRUE(tab$addCountArea), tab$dodgeCountArea, tab$alphaCountArea,
-      isTRUE(tab$addCountDot), tab$dodgeCountDot, tab$sizeCountDot, tab$alphaCountDot, isTRUE(tab$blackOutlineCountDot), isTRUE(tab$whiteOutlineCountDot),
-      isTRUE(tab$addCountValue), tab$fontsizeCountValue, tab$accuracyCountValue, tab$alphaCountValue, isTRUE(tab$blackOutlineCountValue)
-    )
-  }
-  if (isTRUE(tab$addSumBar) || isTRUE(tab$addSumDash) || isTRUE(tab$addSumLine) ||
-      isTRUE(tab$addSumArea) || isTRUE(tab$addSumDot) || isTRUE(tab$addSumValue)) {
-    add_summary_family(
-      "sum", "sum",
-      isTRUE(tab$addSumBar), tab$dodgeSumBar, tab$widthSumBar, tab$alphaSumBar,
-      isTRUE(tab$addSumDash), tab$dodgeSumDash, tab$widthSumDash, tab$linewidthSumDash, tab$alphaSumDash, isTRUE(tab$blackOutlineSumDash),
-      isTRUE(tab$addSumLine), tab$dodgeSumLine, tab$linewidthSumLine, tab$alphaSumLine, isTRUE(tab$blackOutlineSumLine),
-      isTRUE(tab$addSumArea), tab$dodgeSumArea, tab$alphaSumArea,
-      isTRUE(tab$addSumDot), tab$dodgeSumDot, tab$sizeSumDot, tab$alphaSumDot, isTRUE(tab$blackOutlineSumDot), isTRUE(tab$whiteOutlineSumDot),
-      isTRUE(tab$addSumValue), tab$fontsizeSumValue, tab$accuracySumValue, tab$alphaSumValue, isTRUE(tab$blackOutlineSumValue)
-    )
-  }
-  if (isTRUE(tab$addMeanBar) || isTRUE(tab$addMeanDash) || isTRUE(tab$addMeanLine) ||
-      isTRUE(tab$addMeanArea) || isTRUE(tab$addMeanDot) || isTRUE(tab$addMeanValue)) {
-    add_summary_family(
-      "mean", "mean",
-      isTRUE(tab$addMeanBar), tab$dodgeMeanBar, tab$widthMeanBar, tab$alphaMeanBar,
-      isTRUE(tab$addMeanDash), tab$dodgeMeanDash, tab$dashwidthMeanDash, tab$linewidthMeanDash, tab$alphaMeanDash, isTRUE(tab$blackOutlineMeanDash),
-      isTRUE(tab$addMeanLine), tab$dodgeMeanLine, tab$linewidthMeanLine, tab$alphaMeanLine, isTRUE(tab$blackOutlineMeanLine),
-      isTRUE(tab$addMeanArea), tab$dodgeMeanArea, tab$alphaMeanArea,
-      isTRUE(tab$addMeanDot), tab$dodgeMeanDot, tab$sizeMeanDot, tab$alphaMeanDot, isTRUE(tab$blackOutlineMeanDot), isTRUE(tab$whiteOutlineMeanDot),
-      isTRUE(tab$addMeanValue), tab$fontsizeMeanValue, tab$accuracyMeanValue, tab$alphaMeanValue, isTRUE(tab$blackOutlineMeanValue)
-    )
-  }
-  if (isTRUE(tab$addMedianBar) || isTRUE(tab$addMedianDash) || isTRUE(tab$addMedianLine) ||
-      isTRUE(tab$addMedianArea) || isTRUE(tab$addMedianDot) || isTRUE(tab$addMedianValue)) {
-    add_summary_family(
-      "median", "median",
-      isTRUE(tab$addMedianBar), tab$dodgeMedianBar, tab$widthMedianBar, tab$alphaMedianBar,
-      isTRUE(tab$addMedianDash), tab$dodgeMedianDash, tab$dashwidthMedianDash, tab$linewidthMedianDash, tab$alphaMedianDash, isTRUE(tab$blackOutlineMedianDash),
-      isTRUE(tab$addMedianLine), tab$dodgeMedianLine, tab$linewidthMedianLine, tab$alphaMedianLine, isTRUE(tab$blackOutlineMedianLine),
-      isTRUE(tab$addMedianArea), tab$dodgeMedianArea, tab$alphaMedianArea,
-      isTRUE(tab$addMedianDot), tab$dodgeMedianDot, tab$sizeMedianDot, tab$alphaMedianDot, isTRUE(tab$blackOutlineMedianDot), isTRUE(tab$whiteOutlineMedianDot),
-      isTRUE(tab$addMedianValue), tab$fontsizeMedianValue, tab$accuracyMedianValue, tab$alphaMedianValue, isTRUE(tab$blackOutlineMedianValue)
-    )
-  }
+  add_summary_family("count",  "Count",  "barwidthCountBar", "dashwidthCountDash")
+  add_summary_family("sum",    "Sum",    "widthSumBar",      "widthSumDash")
+  add_summary_family("mean",   "Mean",   "widthMeanBar",     "dashwidthMeanDash")
+  add_summary_family("median", "Median", "widthMedianBar",   "dashwidthMedianDash")
 
   # 6. Stacked proportions (BarStack / AreaStack in bivariate mode)
   if ((isTRUE(tab$addBarStack) || isTRUE(tab$addAreaStack)) && has_color && !isTRUE(color_is_num)) {
@@ -1741,21 +1586,12 @@ PlotBuilderOptions <- jaspNg::jasp_options(
       stringsAsFactors = FALSE
     )
     if ("__color" %in% names(edf)) c_df[["__color"]] <- c(edf[["__color"]], edf[["__color"]])
-    layer_builders[[eb$key]] <- if (flip) {
-      list(
-        jaspGraphsNg::vl_chart(edf) |> jaspGraphsNg::vl_mark_rule(strokeWidth = lw_e, opacity = a_eb, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(x = y_ch(eb$lo), x2 = jaspGraphsNg::vl_field(eb$hi), y = x_ch("x_pos"), color = col_e),
-        jaspGraphsNg::vl_chart(c_df) |> jaspGraphsNg::vl_mark_rule(strokeWidth = lw_e, opacity = a_eb, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(x = y_ch("v"), y = x_ch("x0"), y2 = jaspGraphsNg::vl_field("x1"), color = col_e)
-      )
-    } else {
-      list(
-        jaspGraphsNg::vl_chart(edf) |> jaspGraphsNg::vl_mark_rule(strokeWidth = lw_e, opacity = a_eb, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(x = x_ch("x_pos"), y = y_ch(eb$lo), y2 = jaspGraphsNg::vl_field(eb$hi), color = col_e),
-        jaspGraphsNg::vl_chart(c_df) |> jaspGraphsNg::vl_mark_rule(strokeWidth = lw_e, opacity = a_eb, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(x = x_ch("x0"), x2 = jaspGraphsNg::vl_field("x1"), y = y_ch("v"), color = col_e)
-      )
-    }
+    layer_builders[[eb$key]] <- list(
+      encode_xy(jaspGraphsNg::vl_chart(edf) |> jaspGraphsNg::vl_mark_rule(strokeWidth = lw_e, opacity = a_eb, clip = TRUE),
+                "x_pos", eb$lo, y2f = eb$hi, color = col_e),
+      encode_xy(jaspGraphsNg::vl_chart(c_df) |> jaspGraphsNg::vl_mark_rule(strokeWidth = lw_e, opacity = a_eb, clip = TRUE),
+                "x0", "v", x2f = "x1", color = col_e)
+    )
   }
 
   rb_specs <- list(
@@ -1768,16 +1604,12 @@ PlotBuilderOptions <- jaspNg::jasp_options(
     if (!rb$flag) next
     rdf_b <- summary_groups_df(0.0)
     if (is.null(rdf_b) || nrow(rdf_b) < 2L) next
-    a_rb <- tab[[rb$a_f]]
-    blk_rb <- isTRUE(tab[[rb$blk_f]])
     layer_builders[[rb$key]] <- list(
-      if (flip) {
-        jaspGraphsNg::vl_chart(rdf_b) |> jaspGraphsNg::vl_mark_area(orient = "horizontal", opacity = a_rb, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(x = y_ch(rb$lo), x2 = jaspGraphsNg::vl_field(rb$hi), y = x_ch("x_pos"), fill = fill_enc(force_black = blk_rb))
-      } else {
-        jaspGraphsNg::vl_chart(rdf_b) |> jaspGraphsNg::vl_mark_area(opacity = a_rb, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(x = x_ch("x_pos"), y = y_ch(rb$lo), y2 = jaspGraphsNg::vl_field(rb$hi), fill = fill_enc(force_black = blk_rb))
-      }
+      encode_xy(
+        jaspGraphsNg::vl_chart(rdf_b) |>
+          jaspGraphsNg::vl_mark_area(orient = if (flip) "horizontal" else NULL, opacity = tab[[rb$a_f]], clip = TRUE),
+        "x_pos", rb$lo, y2f = rb$hi, fill = fill_enc(force_black = isTRUE(tab[[rb$blk_f]]))
+      )
     )
   }
 
@@ -1800,13 +1632,11 @@ PlotBuilderOptions <- jaspNg::jasp_options(
       blk_cf <- isTRUE(tab$blackOutlineCurveFit)
       cf_layers <- list()
       if (isTRUE(tab$seCurveFit)) {
-        cf_layers[[length(cf_layers) + 1L]] <- if (flip) {
-          jaspGraphsNg::vl_chart(cf_df) |> jaspGraphsNg::vl_mark_area(orient = "horizontal", opacity = max(0.05, tab$transparencyCurveFit), clip = TRUE) |>
-            jaspGraphsNg::vl_encode(x = y_ch("lo"), x2 = jaspGraphsNg::vl_field("hi"), y = x_ch("x"), fill = fill_enc(force_black = blk_cf))
-        } else {
-          jaspGraphsNg::vl_chart(cf_df) |> jaspGraphsNg::vl_mark_area(opacity = max(0.05, tab$transparencyCurveFit), clip = TRUE) |>
-            jaspGraphsNg::vl_encode(x = x_ch("x"), y = y_ch("lo"), y2 = jaspGraphsNg::vl_field("hi"), fill = fill_enc(force_black = blk_cf))
-        }
+        cf_layers[[length(cf_layers) + 1L]] <- encode_xy(
+          jaspGraphsNg::vl_chart(cf_df) |>
+            jaspGraphsNg::vl_mark_area(orient = if (flip) "horizontal" else NULL, opacity = max(0.05, tab$transparencyCurveFit), clip = TRUE),
+          "x", "lo", y2f = "hi", fill = fill_enc(force_black = blk_cf)
+        )
       }
       cf_layers[[length(cf_layers) + 1L]] <- encode_xy(
         jaspGraphsNg::vl_chart(cf_df) |> jaspGraphsNg::vl_mark_line(strokeWidth = max(1.0, tab$linewidthCurveFit * 1.8), clip = TRUE),
@@ -1849,24 +1679,16 @@ PlotBuilderOptions <- jaspNg::jasp_options(
     ref_col <- jaspGraphsNg::jg_sanitize_css_color(tab$colorReferenceLine, fallback = "#A9A9A9")
     ref_lw <- max(0.6, tab$linewidhtReferenceLines * 1.4)
     for (xv in .parse_r_numeric_vec(tab$xReferenceLine)) {
-      rdf_x <- data.frame(v = xv)
-      ref_layers[[length(ref_layers) + 1L]] <- if (flip) {
-        jaspGraphsNg::vl_chart(rdf_x) |> jaspGraphsNg::vl_mark_rule(color = ref_col, strokeDash = c(5, 4), strokeWidth = ref_lw, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(y = x_ch("v"))
-      } else {
-        jaspGraphsNg::vl_chart(rdf_x) |> jaspGraphsNg::vl_mark_rule(color = ref_col, strokeDash = c(5, 4), strokeWidth = ref_lw, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(x = x_ch("v"))
-      }
+      ref_layers[[length(ref_layers) + 1L]] <- encode_xy(
+        jaspGraphsNg::vl_chart(data.frame(v = xv)) |> jaspGraphsNg::vl_mark_rule(color = ref_col, strokeDash = c(5, 4), strokeWidth = ref_lw, clip = TRUE),
+        xf = "v"
+      )
     }
     for (yv in .parse_r_numeric_vec(tab$yReferenceLine)) {
-      rdf_y <- data.frame(v = yv)
-      ref_layers[[length(ref_layers) + 1L]] <- if (flip) {
-        jaspGraphsNg::vl_chart(rdf_y) |> jaspGraphsNg::vl_mark_rule(color = ref_col, strokeDash = c(5, 4), strokeWidth = ref_lw, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(x = y_ch("v"))
-      } else {
-        jaspGraphsNg::vl_chart(rdf_y) |> jaspGraphsNg::vl_mark_rule(color = ref_col, strokeDash = c(5, 4), strokeWidth = ref_lw, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(y = y_ch("v"))
-      }
+      ref_layers[[length(ref_layers) + 1L]] <- encode_xy(
+        jaspGraphsNg::vl_chart(data.frame(v = yv)) |> jaspGraphsNg::vl_mark_rule(color = ref_col, strokeDash = c(5, 4), strokeWidth = ref_lw, clip = TRUE),
+        yf = "v"
+      )
     }
     if (length(ref_layers) > 0L) layer_builders[["reference_lines"]] <- ref_layers
   }
@@ -2239,6 +2061,31 @@ PlotBuilderOptions <- jaspNg::jasp_options(
     has_grid <- nzchar(grid_var) && ("__facet_grid" %in% names(work_df))
 
     # ── Faceting Dispatch ────────────────────────────────────────────────────
+    render_panel <- function(p_df, x_dom, y_dom, title, w, h, allow_sel, facet_vals) {
+      .pb_render_single_panel(
+        p_df, tab,
+        x_var = x_var, y_var = y_var, color_var = color_var, size_var = size_var, shape_var = shape_var, label_var = label_var,
+        x_is_num = x_is_num, y_is_num = y_is_num, color_is_num = color_is_num,
+        x_levels = x_levels, y_levels = y_levels, color_levels = color_levels, shape_levels = shape_levels,
+        x_title = x_title, y_title = y_title, color_title = color_title, size_title = size_title, shape_title = shape_title,
+        x_domain_num = x_dom, y_domain_num = y_dom,
+        panel_title = title, panel_width = w, panel_height = h,
+        allow_selection = allow_sel, panel_facet_vals = facet_vals,
+        x_meta = x_meta, y_meta = y_meta, x_is_temporal = x_is_temporal, y_is_temporal = y_is_temporal
+      )
+    }
+
+    finalize_faceted <- function(rows_v, total_w, total_h) {
+      chart <- if (length(rows_v) > 1L) jaspGraphsNg::vl_vconcat(rows_v, spacing = 10L) else rows_v[[1L]]
+      if (nzchar(color_var)) {
+        chart <- chart |>
+          jaspGraphsNg::vl_resolve_scale(color = "shared", fill = "shared") |>
+          jaspGraphsNg::vl_resolve_legend(color = "shared", fill = "shared")
+      }
+      if (nzchar(plot_title)) chart <- chart |> jaspGraphsNg::vl_properties(title = plot_title)
+      list(chart = chart, caption = if (nzchar(plot_caption)) plot_caption else NULL, width = total_w, height = total_h)
+    }
+
     if (has_grid) {
       g_levels <- levels_of(grid_var)
       g_disp <- disp_of(grid_var)
@@ -2253,37 +2100,19 @@ PlotBuilderOptions <- jaspNg::jasp_options(
       for (gl in g_levels) {
         p_df <- work_df[work_df[["__facet_grid"]] == gl, , drop = FALSE]
         if (nrow(p_df) == 0L) next
-        panels_g[[length(panels_g) + 1L]] <- .pb_render_single_panel(
-          p_df, tab,
-          x_var = x_var, y_var = y_var, color_var = color_var, size_var = size_var, shape_var = shape_var, label_var = label_var,
-          x_is_num = x_is_num, y_is_num = y_is_num, color_is_num = color_is_num,
-          x_levels = x_levels, y_levels = y_levels, color_levels = color_levels, shape_levels = shape_levels,
-          x_title = x_title, y_title = y_title, color_title = color_title, size_title = size_title, shape_title = shape_title,
-          x_domain_num = if (free_x) NULL else x_dom_global, y_domain_num = if (free_y) NULL else y_dom_global,
-          panel_title = sprintf("%s: %s", g_disp, gl), panel_width = cw, panel_height = ch,
-          allow_selection = FALSE, panel_facet_vals = list(grid = gl),
-          x_meta = x_meta, y_meta = y_meta, x_is_temporal = x_is_temporal, y_is_temporal = y_is_temporal
+        panels_g[[length(panels_g) + 1L]] <- render_panel(
+          p_df, if (free_x) NULL else x_dom_global, if (free_y) NULL else y_dom_global,
+          sprintf("%s: %s", g_disp, gl), cw, ch, FALSE, list(grid = gl)
         )
       }
-      rows_v <- list()
-      idx_seq <- seq.int(1L, length(panels_g), by = ncol)
-      for (st_i in idx_seq) {
-        en_i <- min(st_i + ncol - 1L, length(panels_g))
-        chunk <- panels_g[st_i:en_i]
-        rows_v[[length(rows_v) + 1L]] <- if (length(chunk) > 1L) jaspGraphsNg::vl_hconcat(chunk, spacing = 10L) else chunk[[1L]]
-      }
-      chart <- if (length(rows_v) > 1L) jaspGraphsNg::vl_vconcat(rows_v, spacing = 10L) else rows_v[[1L]]
-      if (nzchar(color_var)) {
-        chart <- chart |>
-          jaspGraphsNg::vl_resolve_scale(color = "shared", fill = "shared") |>
-          jaspGraphsNg::vl_resolve_legend(color = "shared", fill = "shared")
-      }
-      if (nzchar(plot_title)) chart <- chart |> jaspGraphsNg::vl_properties(title = plot_title)
-      return(list(
-        chart   = chart,
-        caption = if (nzchar(plot_caption)) plot_caption else NULL,
-        width   = min(1200L, cw * min(ncol, max(1L, length(panels_g))) + 80L),
-        height  = min(1200L, ch * max(1L, length(rows_v)) + 60L)
+      rows_v <- lapply(seq.int(1L, length(panels_g), by = ncol), function(st_i) {
+        chunk <- panels_g[st_i:min(st_i + ncol - 1L, length(panels_g))]
+        if (length(chunk) > 1L) jaspGraphsNg::vl_hconcat(chunk, spacing = 10L) else chunk[[1L]]
+      })
+      return(finalize_faceted(
+        rows_v,
+        min(1200L, cw * min(ncol, max(1L, length(panels_g))) + 80L),
+        min(1200L, ch * max(1L, length(rows_v)) + 60L)
       ))
     }
 
@@ -2305,11 +2134,7 @@ PlotBuilderOptions <- jaspNg::jasp_options(
           if (has_cols) keep_p <- keep_p & (work_df[["__facet_col"]] == cl)
           if (has_rows) keep_p <- keep_p & (work_df[["__facet_row"]] == rl)
           p_df <- work_df[keep_p, , drop = FALSE]
-          t_parts <- c(
-            if (has_cols) sprintf("%s: %s", c_hdr, cl),
-            if (has_rows) sprintf("%s: %s", r_hdr, rl)
-          )
-          p_title <- paste(t_parts, collapse = " | ")
+          p_title <- paste(c(if (has_cols) sprintf("%s: %s", c_hdr, cl), if (has_rows) sprintf("%s: %s", r_hdr, rl)), collapse = " | ")
           if (nrow(p_df) == 0L) {
             hcells_s[[length(hcells_s) + 1L]] <- jaspGraphsNg::vl_chart(data.frame(t = "No data", stringsAsFactors = FALSE)) |>
               jaspGraphsNg::vl_mark_text(size = 11) |>
@@ -2317,50 +2142,23 @@ PlotBuilderOptions <- jaspNg::jasp_options(
               jaspGraphsNg::vl_properties(width = cw, height = ch, title = p_title)
             next
           }
-          hcells_s[[length(hcells_s) + 1L]] <- .pb_render_single_panel(
-            p_df, tab,
-            x_var = x_var, y_var = y_var, color_var = color_var, size_var = size_var, shape_var = shape_var, label_var = label_var,
-            x_is_num = x_is_num, y_is_num = y_is_num, color_is_num = color_is_num,
-            x_levels = x_levels, y_levels = y_levels, color_levels = color_levels, shape_levels = shape_levels,
-            x_title = x_title, y_title = y_title, color_title = color_title, size_title = size_title, shape_title = shape_title,
-            x_domain_num = if (free_x) NULL else x_dom_global, y_domain_num = if (free_y) NULL else y_dom_global,
-            panel_title = p_title, panel_width = cw, panel_height = ch,
-            allow_selection = FALSE,
-            panel_facet_vals = list(col = if (has_cols) cl else "", row = if (has_rows) rl else ""),
-            x_meta = x_meta, y_meta = y_meta, x_is_temporal = x_is_temporal, y_is_temporal = y_is_temporal
+          hcells_s[[length(hcells_s) + 1L]] <- render_panel(
+            p_df, if (free_x) NULL else x_dom_global, if (free_y) NULL else y_dom_global,
+            p_title, cw, ch, FALSE, list(col = if (has_cols) cl else "", row = if (has_rows) rl else "")
           )
         }
         vrows_s[[length(vrows_s) + 1L]] <- if (length(hcells_s) > 1L) jaspGraphsNg::vl_hconcat(hcells_s, spacing = 10L) else hcells_s[[1L]]
       }
-      chart <- if (length(vrows_s) > 1L) jaspGraphsNg::vl_vconcat(vrows_s, spacing = 10L) else vrows_s[[1L]]
-      if (nzchar(color_var)) {
-        chart <- chart |>
-          jaspGraphsNg::vl_resolve_scale(color = "shared", fill = "shared") |>
-          jaspGraphsNg::vl_resolve_legend(color = "shared", fill = "shared")
-      }
-      if (nzchar(plot_title)) chart <- chart |> jaspGraphsNg::vl_properties(title = plot_title)
-      return(list(
-        chart   = chart,
-        caption = if (nzchar(plot_caption)) plot_caption else NULL,
-        width   = min(1200L, cw * length(c_lvls) + 80L),
-        height  = min(1200L, ch * length(r_lvls) + 60L)
+      return(finalize_faceted(
+        vrows_s,
+        min(1200L, cw * length(c_lvls) + 80L),
+        min(1200L, ch * length(r_lvls) + 60L)
       ))
     }
 
     # Unsplit single chart (full interactive `_row_id` + `jasp_select`)
-    chart_single <- .pb_render_single_panel(
-      work_df, tab,
-      x_var = x_var, y_var = y_var, color_var = color_var, size_var = size_var, shape_var = shape_var, label_var = label_var,
-      x_is_num = x_is_num, y_is_num = y_is_num, color_is_num = color_is_num,
-      x_levels = x_levels, y_levels = y_levels, color_levels = color_levels, shape_levels = shape_levels,
-      x_title = x_title, y_title = y_title, color_title = color_title, size_title = size_title, shape_title = shape_title,
-      x_domain_num = x_dom_global, y_domain_num = y_dom_global,
-      panel_title = plot_title, panel_width = w_px, panel_height = h_px,
-      allow_selection = TRUE, panel_facet_vals = list(),
-      x_meta = x_meta, y_meta = y_meta, x_is_temporal = x_is_temporal, y_is_temporal = y_is_temporal
-    )
     list(
-      chart   = chart_single,
+      chart   = render_panel(work_df, x_dom_global, y_dom_global, plot_title, w_px, h_px, TRUE, list()),
       caption = if (nzchar(plot_caption)) plot_caption else NULL,
       width   = w_px,
       height  = h_px
@@ -2395,13 +2193,13 @@ PlotBuilderOptions <- jaspNg::jasp_options(
   hoisted_env <- new.env(parent = emptyenv())
   hoisted_env$datasets <- list()
 
-  col_grid <- NULL
-  valid_cols <- Filter(function(r) nzchar(trimws(.coerce_single_str(r$plotIDs, ""))), opts$row_specifications)
-  if (length(valid_cols) > 0L) {
-    col_blocks <- list()
-    for (cspec in valid_cols) {
-      pids <- .parse_csv_str_list(cspec$plotIDs)
-      lbls <- .parse_csv_str_list(cspec$labelsColumn)
+  build_section <- function(spec_list, id_key, lbl_key, inner_dir, outer_dir) {
+    valid <- Filter(function(r) nzchar(trimws(.coerce_single_str(r[[id_key]], ""))), spec_list)
+    if (length(valid) == 0L) return(NULL)
+    blocks <- list()
+    for (sp in valid) {
+      pids <- .parse_csv_str_list(sp[[id_key]])
+      lbls <- .parse_csv_str_list(sp[[lbl_key]])
       sub_specs <- list()
       for (idx in seq_along(pids)) {
         pid <- pids[idx]
@@ -2410,34 +2208,16 @@ PlotBuilderOptions <- jaspNg::jasp_options(
           sub_specs[[length(sub_specs) + 1L]] <- .pb_spec_with_tag(charts_by_id[[pid]], tag, hoisted_env)
         }
       }
-      if (length(sub_specs) == 1L) col_blocks[[length(col_blocks) + 1L]] <- sub_specs[[1L]]
-      else if (length(sub_specs) > 1L) col_blocks[[length(col_blocks) + 1L]] <- list(vconcat = I(sub_specs), spacing = spacing)
+      if (length(sub_specs) == 1L) blocks[[length(blocks) + 1L]] <- sub_specs[[1L]]
+      else if (length(sub_specs) > 1L) blocks[[length(blocks) + 1L]] <- stats::setNames(list(I(sub_specs), spacing), c(inner_dir, "spacing"))
     }
-    if (length(col_blocks) == 1L) col_grid <- col_blocks[[1L]]
-    else if (length(col_blocks) > 1L) col_grid <- list(hconcat = I(col_blocks), spacing = spacing)
+    if (length(blocks) == 1L) blocks[[1L]]
+    else if (length(blocks) > 1L) stats::setNames(list(I(blocks), spacing), c(outer_dir, "spacing"))
+    else NULL
   }
 
-  row_grid <- NULL
-  valid_rows <- Filter(function(r) nzchar(trimws(.coerce_single_str(r$plotIDsFullRow, ""))), opts$full_row_specifications)
-  if (length(valid_rows) > 0L) {
-    row_blocks <- list()
-    for (rspec in valid_rows) {
-      pids <- .parse_csv_str_list(rspec$plotIDsFullRow)
-      lbls <- .parse_csv_str_list(rspec$labelsFullRow)
-      sub_specs <- list()
-      for (idx in seq_along(pids)) {
-        pid <- pids[idx]
-        if (pid %in% names(charts_by_id)) {
-          tag <- if (length(lbls) == length(pids) && nzchar(lbls[idx])) lbls[idx] else ""
-          sub_specs[[length(sub_specs) + 1L]] <- .pb_spec_with_tag(charts_by_id[[pid]], tag, hoisted_env)
-        }
-      }
-      if (length(sub_specs) == 1L) row_blocks[[length(row_blocks) + 1L]] <- sub_specs[[1L]]
-      else if (length(sub_specs) > 1L) row_blocks[[length(row_blocks) + 1L]] <- list(hconcat = I(sub_specs), spacing = spacing)
-    }
-    if (length(row_blocks) == 1L) row_grid <- row_blocks[[1L]]
-    else if (length(row_blocks) > 1L) row_grid <- list(vconcat = I(row_blocks), spacing = spacing)
-  }
+  col_grid <- build_section(opts$row_specifications, "plotIDs", "labelsColumn", "vconcat", "hconcat")
+  row_grid <- build_section(opts$full_row_specifications, "plotIDsFullRow", "labelsFullRow", "hconcat", "vconcat")
 
   if (is.null(col_grid) && is.null(row_grid)) return(NULL)
   combined <- if (!is.null(col_grid) && !is.null(row_grid)) {

@@ -86,23 +86,16 @@ DescriptivesTimeSeriesOptions <- jaspNg::jasp_options(
   } else if (identical(missing_values, "listwise")) {
     indices <- obs_idx
   } else {
-    best_start <- 1L
-    best_len <- 0L
-    cur_start <- 1L
-    cur_len <- 0L
-    for (i in seq_len(n_total)) {
-      if (isTRUE(obs_mask[i])) {
-        if (cur_len == 0L) cur_start <- i
-        cur_len <- cur_len + 1L
-        if (cur_len > best_len) {
-          best_start <- cur_start
-          best_len <- cur_len
-        }
-      } else {
-        cur_len <- 0L
-      }
+    r <- rle(obs_mask)
+    true_runs <- which(r$values)
+    if (length(true_runs) > 0L) {
+      ends <- cumsum(r$lengths)
+      starts <- ends - r$lengths + 1L
+      best <- true_runs[which.max(r$lengths[true_runs])]
+      indices <- seq.int(starts[best], ends[best])
+    } else {
+      indices <- integer(0)
     }
-    indices <- if (best_len > 0L) seq.int(best_start, best_start + best_len - 1L) else integer(0)
   }
 
   if (length(indices) < 2L) {
@@ -169,6 +162,37 @@ DescriptivesTimeSeriesOptions <- jaspNg::jasp_options(
     if (!is.null(ax$title) && nzchar(ax$title)) return(as.character(ax$title))
   }
   title
+}
+
+.ts_parse_num_bound <- function(raw, fallback) {
+  u <- jaspNg::jasp_unwrap_scalar(raw)
+  if (is.null(u) || length(u) == 0L || identical(trimws(as.character(u)[1L]), "")) {
+    return(list(ok = TRUE, val = fallback))
+  }
+  res <- jaspNg::jasp_coerce_numeric(u[1L], label = "Filter limit", allow_na = FALSE, allow_inf = FALSE, error_mode = "list")
+  if (!isTRUE(res$ok) || length(res$value) != 1L) {
+    return(list(ok = FALSE, error = "Filter limits must be valid, finite values."))
+  }
+  list(ok = TRUE, val = as.double(res$value[1L]))
+}
+
+.ts_parse_date_bound <- function(raw, fallback, label, end_date = FALSE) {
+  s <- trimws(.coerce_single_str(raw, ""))
+  if (!nzchar(s)) return(list(ok = TRUE, val = fallback, exclusive = FALSE))
+  p <- jaspNg::jasp_parse_time_axis(s, strict_date = TRUE)
+  if (!identical(p$status, "date") || length(p$t) != 1L) {
+    return(list(
+      ok    = FALSE,
+      error = sprintf(
+        "Enter %s in year-month-day order (YYYY-MM-DD), for example 2020-10-01 for 1 October 2020. For a specific time, use YYYY-MM-DD HH:MM:SS.",
+        label
+      )
+    ))
+  }
+  v <- as.double(p$t[1L])
+  excl <- isTRUE(end_date) && !grepl("[T ]", s, perl = TRUE)
+  if (isTRUE(excl)) v <- v + 86400.0
+  list(ok = TRUE, val = v, exclusive = excl)
 }
 
 # ── Cached `jasp_step` Workers ───────────────────────────────────────────────
@@ -317,24 +341,11 @@ DescriptivesTimeSeriesOptions <- jaspNg::jasp_options(
       end_exclusive <- FALSE
       if (identical(filter_by, "row")) {
         f_vals <- as.double(row_nums)
-        rs_u <- jaspNg::jasp_unwrap_scalar(row_start_raw)
-        re_u <- jaspNg::jasp_unwrap_scalar(row_end_raw)
-        if (is.null(rs_u) || length(rs_u) == 0L || identical(trimws(as.character(rs_u)[1L]), "")) {
-          start_v <- min(f_vals)
-        } else {
-          start_v <- suppressWarnings(as.numeric(rs_u)[1L])
-          if (is.na(start_v) || !is.finite(start_v)) {
-            return(list(empty = TRUE, notes = notes, error = "Filter limits must be valid, finite values."))
-          }
-        }
-        if (is.null(re_u) || length(re_u) == 0L || identical(trimws(as.character(re_u)[1L]), "")) {
-          end_v <- max(f_vals)
-        } else {
-          end_v <- suppressWarnings(as.numeric(re_u)[1L])
-          if (is.na(end_v) || !is.finite(end_v)) {
-            return(list(empty = TRUE, notes = notes, error = "Filter limits must be valid, finite values."))
-          }
-        }
+        ps <- .ts_parse_num_bound(row_start_raw, min(f_vals))
+        if (!isTRUE(ps$ok)) return(list(empty = TRUE, notes = notes, error = ps$error))
+        pe <- .ts_parse_num_bound(row_end_raw, max(f_vals))
+        if (!isTRUE(pe$ok)) return(list(empty = TRUE, notes = notes, error = pe$error))
+        start_v <- ps$val; end_v <- pe$val
       } else {
         if (isTRUE(time_fallback) || !isTRUE(has_time)) {
           return(list(
@@ -359,24 +370,11 @@ DescriptivesTimeSeriesOptions <- jaspNg::jasp_options(
               )
             ))
           }
-          ts_u <- jaspNg::jasp_unwrap_scalar(time_start_raw)
-          te_u <- jaspNg::jasp_unwrap_scalar(time_end_raw)
-          if (is.null(ts_u) || length(ts_u) == 0L || identical(trimws(as.character(ts_u)[1L]), "")) {
-            start_v <- min(f_vals)
-          } else {
-            start_v <- suppressWarnings(as.numeric(ts_u)[1L])
-            if (is.na(start_v) || !is.finite(start_v)) {
-              return(list(empty = TRUE, notes = notes, error = "Filter limits must be valid, finite values."))
-            }
-          }
-          if (is.null(te_u) || length(te_u) == 0L || identical(trimws(as.character(te_u)[1L]), "")) {
-            end_v <- max(f_vals)
-          } else {
-            end_v <- suppressWarnings(as.numeric(te_u)[1L])
-            if (is.na(end_v) || !is.finite(end_v)) {
-              return(list(empty = TRUE, notes = notes, error = "Filter limits must be valid, finite values."))
-            }
-          }
+          ps <- .ts_parse_num_bound(time_start_raw, min(f_vals))
+          if (!isTRUE(ps$ok)) return(list(empty = TRUE, notes = notes, error = ps$error))
+          pe <- .ts_parse_num_bound(time_end_raw, max(f_vals))
+          if (!isTRUE(pe$ok)) return(list(empty = TRUE, notes = notes, error = pe$error))
+          start_v <- ps$val; end_v <- pe$val
         } else {
           if (!isTRUE(is_date)) {
             return(list(
@@ -385,42 +383,11 @@ DescriptivesTimeSeriesOptions <- jaspNg::jasp_options(
               error = "Assign a date variable to Time, or choose Time index to filter the selected numeric variable."
             ))
           }
-          start_v <- min(f_vals)
-          end_v <- max(f_vals)
-          ds <- trimws(.coerce_single_str(date_start_raw, ""))
-          de <- trimws(.coerce_single_str(date_end_raw, ""))
-          if (nzchar(ds)) {
-            p_s <- jaspNg::jasp_parse_time_axis(ds, strict_date = TRUE)
-            if (!identical(p_s$status, "date") || length(p_s$t) != 1L) {
-              return(list(
-                empty = TRUE,
-                notes = notes,
-                error = paste0(
-                  "Enter Start in year-month-day order (YYYY-MM-DD), for example 2020-10-01 for ",
-                  "1 October 2020. For a specific time, use YYYY-MM-DD HH:MM:SS."
-                )
-              ))
-            }
-            start_v <- as.double(p_s$t[1L])
-          }
-          if (nzchar(de)) {
-            p_e <- jaspNg::jasp_parse_time_axis(de, strict_date = TRUE)
-            if (!identical(p_e$status, "date") || length(p_e$t) != 1L) {
-              return(list(
-                empty = TRUE,
-                notes = notes,
-                error = paste0(
-                  "Enter End in year-month-day order (YYYY-MM-DD), for example 2020-10-01 for ",
-                  "1 October 2020. For a specific time, use YYYY-MM-DD HH:MM:SS."
-                )
-              ))
-            }
-            end_v <- as.double(p_e$t[1L])
-            end_exclusive <- !grepl("[T ]", de, perl = TRUE)
-            if (isTRUE(end_exclusive)) {
-              end_v <- end_v + 86400.0
-            }
-          }
+          ps <- .ts_parse_date_bound(date_start_raw, min(f_vals), "Start", end_date = FALSE)
+          if (!isTRUE(ps$ok)) return(list(empty = TRUE, notes = notes, error = ps$error))
+          pe <- .ts_parse_date_bound(date_end_raw, max(f_vals), "End", end_date = TRUE)
+          if (!isTRUE(pe$ok)) return(list(empty = TRUE, notes = notes, error = pe$error))
+          start_v <- ps$val; end_v <- pe$val; end_exclusive <- isTRUE(pe$exclusive)
         }
       }
 
@@ -665,7 +632,9 @@ DescriptivesTimeSeriesOptions <- jaspNg::jasp_options(
     }
 
     if (identical(kind, "ACF")) {
-      acf_obj <- stats::acf(y_scaled, lag.max = eff_lag, plot = FALSE)
+      acf_obj <- jaspNg::jasp_with_sandbox_guards(single_core = FALSE, null_device = FALSE, suppress_warnings = TRUE, {
+        stats::acf(y_scaled, lag.max = eff_lag, plot = FALSE)
+      })
       lags_all <- as.integer(round(as.numeric(acf_obj$lag)))
       vals_all <- as.numeric(acf_obj$acf)
       if (!all(is.finite(vals_all))) {
@@ -677,15 +646,12 @@ DescriptivesTimeSeriesOptions <- jaspNg::jasp_options(
       pos_mask <- lags_all > 0L
       pos_lags <- lags_all[pos_mask]
       pos_vals <- vals_all[pos_mask]
-      if (isTRUE(zero_lag)) {
-        lags <- lags_all
-        vals <- vals_all
-      } else {
-        lags <- pos_lags
-        vals <- pos_vals
-      }
+      lags <- if (isTRUE(zero_lag)) lags_all else pos_lags
+      vals <- if (isTRUE(zero_lag)) vals_all else pos_vals
     } else {
-      pacf_obj <- stats::pacf(y_scaled, lag.max = eff_lag, plot = FALSE)
+      pacf_obj <- jaspNg::jasp_with_sandbox_guards(single_core = FALSE, null_device = FALSE, suppress_warnings = TRUE, {
+        stats::pacf(y_scaled, lag.max = eff_lag, plot = FALSE)
+      })
       lags <- as.integer(round(as.numeric(pacf_obj$lag)))
       vals <- as.numeric(pacf_obj$acf)
       if (length(vals) == 0L || !all(is.finite(vals))) {
@@ -875,9 +841,11 @@ DescriptivesTimeSeries <- jaspNg::jasp_analysis(
         jaspNg::jasp_col("stat", "", "string"),
         jaspNg::jasp_col("val", dep_col_header, "number")
       ),
-      rows    = lapply(.TS_STAT_DEFS, function(sd_item) {
-        list(stat = sd_item$label, val = stats_out[[sd_item$key]])
-      })
+      rows    = data.frame(
+        stat = vapply(.TS_STAT_DEFS, function(d) d$label, character(1L)),
+        val  = vapply(.TS_STAT_DEFS, function(d) as.numeric(stats_out[[d$key]]), numeric(1L)),
+        stringsAsFactors = FALSE
+      )
     )
   } else {
     cols_nt <- c(
@@ -891,14 +859,19 @@ DescriptivesTimeSeries <- jaspNg::jasp_analysis(
         )
       })
     )
-    row_nt <- list(variable = dep_disp)
-    for (sd_item in .TS_STAT_DEFS) row_nt[[sd_item$key]] <- stats_out[[sd_item$key]]
-    report$table(
-      id      = "ts_descriptives",
-      title   = "Descriptive Statistics",
-      columns = cols_nt,
-      rows    = list(row_nt)
-    )
+    row_nt <- c(list(variable = dep_disp), stats::setNames(lapply(.TS_STAT_DEFS, function(d) stats_out[[d$key]]), vapply(.TS_STAT_DEFS, function(d) d$key, character(1L))))
+    report$table(id = "ts_descriptives", title = "Descriptive Statistics", columns = cols_nt, rows = list(row_nt))
+  }
+
+  emit_ts_plot <- function(id, title, out, err_id, note_id = NULL, note_title = NULL) {
+    if (!is.null(out$error)) {
+      report$callout(id = err_id, content = out$error, level = "warning", title = title)
+    } else {
+      report$plot(id = id, title = title, spec_or_chart = out$chart, caption = out$note, width = out$width, height = out$height)
+      if (!is.null(note_id) && !is.null(out$note)) {
+        report$callout(id = note_id, content = out$note, level = "info", title = note_title)
+      }
+    }
   }
 
   # 2. Time Series Plot
@@ -917,17 +890,7 @@ DescriptivesTimeSeries <- jaspNg::jasp_analysis(
       time_meta    = time_meta_pass,
       dep_meta     = dep_meta_pass
     )
-    if (!is.null(ts_out$error)) {
-      report$callout(id = "ts_plot_err", content = ts_out$error, level = "warning", title = "Time Series Plot")
-    } else {
-      report$plot(
-        id            = "ts_plot",
-        title         = "Time Series Plot",
-        spec_or_chart = ts_out$chart,
-        width         = ts_out$width,
-        height        = ts_out$height
-      )
-    }
+    emit_ts_plot("ts_plot", "Time Series Plot", ts_out, "ts_plot_err")
   }
 
   # 3. Lag Plot
@@ -946,17 +909,7 @@ DescriptivesTimeSeries <- jaspNg::jasp_analysis(
       height          = 380L,
       dep_meta        = dep_meta_pass
     )
-    if (!is.null(lag_out$error)) {
-      report$callout(id = "ts_lag_err", content = lag_out$error, level = "warning", title = "Lag Plot")
-    } else {
-      report$plot(
-        id            = "ts_lag_plot",
-        title         = "Lag Plot",
-        spec_or_chart = lag_out$chart,
-        width         = lag_out$width,
-        height        = lag_out$height
-      )
-    }
+    emit_ts_plot("ts_lag_plot", "Lag Plot", lag_out, "ts_lag_err")
   }
 
   # 4. Autocorrelation Function (ACF)
@@ -974,21 +927,7 @@ DescriptivesTimeSeries <- jaspNg::jasp_analysis(
       width          = 480L,
       height         = 320L
     )
-    if (!is.null(acf_out$error)) {
-      report$callout(id = "ts_acf_err", content = acf_out$error, level = "warning", title = "Autocorrelation Function")
-    } else {
-      report$plot(
-        id            = "ts_acf_plot",
-        title         = "Autocorrelation Function",
-        spec_or_chart = acf_out$chart,
-        caption       = acf_out$note,
-        width         = acf_out$width,
-        height        = acf_out$height
-      )
-      if (!is.null(acf_out$note)) {
-        report$callout(id = "ts_acf_note", content = acf_out$note, level = "info", title = "ACF Missing Values")
-      }
-    }
+    emit_ts_plot("ts_acf_plot", "Autocorrelation Function", acf_out, "ts_acf_err", "ts_acf_note", "ACF Missing Values")
   }
 
   # 5. Partial Autocorrelation Function (PACF)
@@ -1006,21 +945,7 @@ DescriptivesTimeSeries <- jaspNg::jasp_analysis(
       width          = 480L,
       height         = 320L
     )
-    if (!is.null(pacf_out$error)) {
-      report$callout(id = "ts_pacf_err", content = pacf_out$error, level = "warning", title = "Partial Autocorrelation Function")
-    } else {
-      report$plot(
-        id            = "ts_pacf_plot",
-        title         = "Partial Autocorrelation Function",
-        spec_or_chart = pacf_out$chart,
-        caption       = pacf_out$note,
-        width         = pacf_out$width,
-        height        = pacf_out$height
-      )
-      if (!is.null(pacf_out$note)) {
-        report$callout(id = "ts_pacf_note", content = pacf_out$note, level = "info", title = "PACF Missing Values")
-      }
-    }
+    emit_ts_plot("ts_pacf_plot", "Partial Autocorrelation Function", pacf_out, "ts_pacf_err", "ts_pacf_note", "PACF Missing Values")
   }
 
   report

@@ -18,21 +18,11 @@
                                show_density = FALSE, show_rug = FALSE,
                                bw_type = "sturges", manual_bins = 30L) {
   if (!isTRUE(is_numeric_var)) {
-    lvls <- if (!is.null(levels_order) && length(levels_order) > 0L) {
-      as.character(levels_order)
-    } else {
-      jaspNg::jasp_factor_levels(raw_vec)
-    }
     vals <- as.character(raw_vec[!is.na(raw_vec) & nzchar(as.character(raw_vec))])
     if (length(vals) == 0L) return(NULL)
-    if (length(lvls) > 0L) {
-      extra <- sort(setdiff(unique(vals), lvls))
-      lvls_all <- c(lvls, extra)
-      tbl <- table(factor(vals, levels = lvls_all))
-      tbl <- tbl[tbl > 0L]
-    } else {
-      tbl <- table(vals)
-    }
+    ord_lvls <- .ordered_levels_for_col(raw_vec, levels_order = levels_order, observed_only = TRUE, sort_extra = TRUE)
+    tbl <- table(factor(vals, levels = ord_lvls))
+    tbl <- tbl[tbl > 0L]
     ord_names <- names(tbl)
     return(
       jaspGraphsNg::jg_frequency_bar(
@@ -47,7 +37,7 @@
     )
   }
 
-  x <- suppressWarnings(as.numeric(raw_vec))
+  x <- jaspNg::jasp_to_numeric(raw_vec)
   x <- x[is.finite(x)]
   if (length(x) < 1L) return(NULL)
 
@@ -69,28 +59,30 @@
                                      bw_type = "sturges", manual_bins = 30L) {
   k <- length(vars)
   if (k < 2L) return(NULL)
-  n_fin_per_var <- vapply(vars, function(v) sum(is.finite(suppressWarnings(as.numeric(df[[v]])))), integer(1L))
-  if (sum(n_fin_per_var >= 2L) < 2L) return(NULL)
+  num_cols <- lapply(vars, function(v) jaspNg::jasp_to_numeric(df[[v]]))
+  if (sum(vapply(num_cols, function(v) sum(is.finite(v)) >= 2L, logical(1L))) < 2L) return(NULL)
   cell_sz <- max(120L, min(200L, as.integer(floor(600L / k))))
-  rows_ui <- list()
+  empty_text_cell <- function(txt) {
+    jaspGraphsNg::vl_chart(data.frame(t = txt, stringsAsFactors = FALSE)) |>
+      jaspGraphsNg::vl_mark_text(size = 11) |>
+      jaspGraphsNg::vl_encode(text = jaspGraphsNg::vl_text("t")) |>
+      jaspGraphsNg::vl_properties(width = cell_sz, height = cell_sz)
+  }
+  rows_ui <- vector("list", k)
   for (i in seq_len(k)) {
-    row_panels <- list()
-    yi <- suppressWarnings(as.numeric(df[[vars[i]]]))
+    row_panels <- vector("list", k)
+    yi <- num_cols[[i]]
     for (j in seq_len(k)) {
-      xj <- suppressWarnings(as.numeric(df[[vars[j]]]))
+      xj <- num_cols[[j]]
       col_title <- if (i == 1L) labels[j] else NULL
       if (i == j) {
         xv <- yi[is.finite(yi)]
-        if (length(xv) < 1L) {
-          p <- jaspGraphsNg::vl_chart(data.frame(t = "n < 3", stringsAsFactors = FALSE)) |>
-            jaspGraphsNg::vl_mark_text(size = 11) |>
-            jaspGraphsNg::vl_encode(text = jaspGraphsNg::vl_text("t")) |>
-            jaspGraphsNg::vl_properties(width = cell_sz, height = cell_sz)
+        p <- if (length(xv) < 1L) {
+          empty_text_cell("n < 3")
         } else {
-          brks <- .bin_breaks_jasp(xv, bw_type, manual_bins)
-          p <- jaspGraphsNg::jg_histogram(
+          jaspGraphsNg::jg_histogram(
             values       = xv,
-            breaks       = brks,
+            breaks       = .bin_breaks_jasp(xv, bw_type, manual_bins),
             x_label      = if (i == k) labels[j] else "",
             density      = isTRUE(show_density),
             show_density = isTRUE(show_density),
@@ -101,18 +93,13 @@
         }
         if (!is.null(col_title)) p$title <- col_title
       } else if (j > i) {
-        # Upper triangle: scatter + linear regression (matching Classic & Python NG)
         ok <- is.finite(xj) & is.finite(yi)
-        if (sum(ok) < 2L) {
-          p <- jaspGraphsNg::vl_chart(data.frame(t = "n < 3", stringsAsFactors = FALSE)) |>
-            jaspGraphsNg::vl_mark_text(size = 11) |>
-            jaspGraphsNg::vl_encode(text = jaspGraphsNg::vl_text("t")) |>
-            jaspGraphsNg::vl_properties(width = cell_sz, height = cell_sz)
+        p <- if (sum(ok) < 2L) {
+          empty_text_cell("n < 3")
         } else {
-          p <- jaspGraphsNg::jg_scatter(
+          jaspGraphsNg::jg_scatter(
             x = xj[ok], y = yi[ok],
-            x_label = "",
-            y_label = "",
+            x_label = "", y_label = "",
             selectable = FALSE, show_legend = FALSE,
             regression = TRUE, regression_type = "linear", regression_ci = FALSE,
             plot_above = "none", plot_right = "none",
@@ -122,23 +109,16 @@
         if (!is.null(col_title)) p$title <- col_title
       } else {
         # Lower triangle: clean blank spacer with row y-label on col 1 (1:1 with Python)
-        cell_df <- data.frame(x = 0.5, y = 0.5, label = "", stringsAsFactors = FALSE)
         y_enc <- if (j == 1L) {
           jaspGraphsNg::vl_q(
-            "y",
-            title = labels[i],
+            "y", title = labels[i],
             axis  = jaspGraphsNg::vl_axis(labels = FALSE, ticks = FALSE, domain = FALSE, grid = FALSE),
             scale = jaspGraphsNg::vl_scale(domain = c(0, 1))
           )
         } else {
-          jaspGraphsNg::vl_q(
-            "y",
-            title = NULL,
-            axis  = NULL,
-            scale = jaspGraphsNg::vl_scale(domain = c(0, 1))
-          )
+          jaspGraphsNg::vl_q("y", title = NULL, axis = NULL, scale = jaspGraphsNg::vl_scale(domain = c(0, 1)))
         }
-        p <- jaspGraphsNg::vl_chart(cell_df) |>
+        p <- jaspGraphsNg::vl_chart(data.frame(x = 0.5, y = 0.5, label = "", stringsAsFactors = FALSE)) |>
           jaspGraphsNg::vl_mark_text(opacity = 0) |>
           jaspGraphsNg::vl_encode(
             x    = jaspGraphsNg::vl_q("x", axis = NULL, scale = jaspGraphsNg::vl_scale(domain = c(0, 1))),
@@ -149,9 +129,9 @@
       }
       row_panels[[j]] <- p
     }
-    rows_ui[[i]] <- do.call(jaspGraphsNg::vl_hconcat, c(row_panels, list(spacing = 8L)))
+    rows_ui[[i]] <- jaspGraphsNg::vl_hconcat(row_panels, spacing = 8L)
   }
-  do.call(jaspGraphsNg::vl_vconcat, c(rows_ui, list(spacing = 8L))) |>
+  jaspGraphsNg::vl_vconcat(rows_ui, spacing = 8L) |>
     jaspGraphsNg::vl_resolve_scale(x = "independent", y = "independent")
 }
 
@@ -199,53 +179,33 @@
   alpha <- max(0.05, min(1.0, 1.0 - if (is.finite(tr)) tr else 0.2))
   has_sep <- !is.null(sep_vec)
   sep_title <- if (nzchar(sep_label)) sep_label else "Group"
-  color_scale_sep <- function(lvls) {
-    jaspGraphsNg::jg_discrete_color_scale(lvls, palette_name = color_palette)
-  }
+  sv_raw <- if (has_sep) as.character(sep_vec) else NULL
+  sep_ok <- if (has_sep) (!is.na(sv_raw) & nzchar(sv_raw)) else rep(TRUE, length(raw_vec))
+  color_scale_sep <- function(lvls) jaspGraphsNg::jg_discrete_color_scale(lvls, palette_name = color_palette)
 
   if (!isTRUE(is_numeric_var)) {
-    raw_lvls <- if (!is.null(levels_order) && length(levels_order) > 0L) as.character(levels_order) else jaspNg::jasp_factor_levels(raw_vec)
     vals <- as.character(raw_vec)
-    ok <- !is.na(vals) & nzchar(vals)
-    if (has_sep) {
-      sep_lvls_full <- if (!is.null(sep_order) && length(sep_order) > 0L) as.character(sep_order) else jaspNg::jasp_factor_levels(sep_vec)
-      sv <- as.character(sep_vec)
-      ok <- ok & !is.na(sv) & nzchar(sv)
-      sv <- sv[ok]
-    }
+    ok <- !is.na(vals) & nzchar(vals) & sep_ok
     vals <- vals[ok]
     if (length(vals) < 2L) return(NULL)
-    order_lvls <- c(intersect(raw_lvls, unique(vals)), sort(setdiff(unique(vals), raw_lvls)))
-    y_title <- switch(as.character(cat_type),
-      condProp = "Conditional proportion",
-      prop     = "Proportion",
-      "Counts"
-    )
+    order_lvls <- .ordered_levels_for_col(vals, levels_order = levels_order %||% jaspNg::jasp_factor_levels(raw_vec), observed_only = TRUE, sort_extra = TRUE)
+    y_title <- switch(as.character(cat_type), condProp = "Conditional proportion", prop = "Proportion", "Counts")
     if (has_sep) {
-      sep_lvls <- c(intersect(sep_lvls_full, unique(sv)), sort(setdiff(unique(sv), sep_lvls_full)))
-      cats_out <- character(0)
-      grps_out <- character(0)
-      y_out <- numeric(0)
-      grand <- max(1L, length(vals))
-      for (lv in order_lvls) {
-        row_tot <- max(1L, sum(vals == lv))
-        for (sl in sep_lvls) {
-          c_ij <- sum(vals == lv & sv == sl)
-          yv <- switch(as.character(cat_type),
-            condProp = c_ij / row_tot,
-            prop     = c_ij / grand,
-            as.numeric(c_ij)
-          )
-          cats_out <- c(cats_out, lv)
-          grps_out <- c(grps_out, sl)
-          y_out <- c(y_out, yv)
-        }
-      }
+      sv <- sv_raw[ok]
+      sep_lvls <- .ordered_levels_for_col(sv, levels_order = sep_order %||% jaspNg::jasp_factor_levels(sep_vec), observed_only = TRUE, sort_extra = TRUE)
+      grid <- expand.grid(sep = sep_lvls, cat = order_lvls, stringsAsFactors = FALSE)
+      cnts <- mapply(function(lv, sl) sum(vals == lv & sv == sl), grid$cat, grid$sep)
+      row_tots <- pmax(1L, as.integer(table(factor(vals, levels = order_lvls))[grid$cat]))
+      y_out <- switch(as.character(cat_type),
+        condProp = cnts / row_tots,
+        prop     = cnts / max(1L, length(vals)),
+        as.numeric(cnts)
+      )
       return(
         jaspGraphsNg::jg_frequency_bar(
-          categories     = cats_out,
+          categories     = grid$cat,
           counts         = y_out,
-          groups         = grps_out,
+          groups         = grid$sep,
           category_order = order_lvls,
           group_order    = sep_lvls,
           category_label = label,
@@ -260,8 +220,7 @@
     }
     tbl <- table(factor(vals, levels = order_lvls))
     tbl <- tbl[tbl > 0L]
-    grand <- max(1L, length(vals))
-    y_vals <- if (identical(cat_type, "count")) as.numeric(tbl) else as.numeric(tbl) / grand
+    y_vals <- if (identical(cat_type, "count")) as.numeric(tbl) else as.numeric(tbl) / max(1L, length(vals))
     return(
       jaspGraphsNg::jg_frequency_bar(
         categories     = names(tbl),
@@ -276,19 +235,18 @@
   }
 
   # Scale variable
-  x <- suppressWarnings(as.numeric(raw_vec))
-  ok <- is.finite(x)
-  if (has_sep) {
-    sep_lvls_full <- if (!is.null(sep_order) && length(sep_order) > 0L) as.character(sep_order) else jaspNg::jasp_factor_levels(sep_vec)
-    sv <- as.character(sep_vec)
-    ok <- ok & !is.na(sv) & nzchar(sv)
-    sv <- sv[ok]
-  }
+  x <- jaspNg::jasp_to_numeric(raw_vec)
+  ok <- is.finite(x) & sep_ok
   x <- x[ok]
   if (length(x) < 2L) return(NULL)
+  sv <- if (has_sep) sv_raw[ok] else NULL
+  sep_lvls <- if (has_sep) {
+    .ordered_levels_for_col(sv, levels_order = sep_order %||% jaspNg::jasp_factor_levels(sep_vec), observed_only = TRUE, sort_extra = TRUE)
+  } else {
+    "__all__"
+  }
 
   if (identical(scale_type, "density")) {
-    sep_lvls <- if (has_sep) c(intersect(sep_lvls_full, unique(sv)), sort(setdiff(unique(sv), sep_lvls_full))) else "__all__"
     dfs <- list()
     for (sl in sep_lvls) {
       sub <- if (has_sep) x[sv == sl] else x
@@ -326,7 +284,6 @@
     return(jaspGraphsNg::jg_histogram(values = x, breaks = edges, x_label = label, width = 480L, height = 320L))
   }
 
-  sep_lvls <- c(intersect(sep_lvls_full, unique(sv)), sort(setdiff(unique(sv), sep_lvls_full)))
   n_sep <- length(sep_lvls)
   h_parts <- list()
   for (si in seq_along(sep_lvls)) {
@@ -373,10 +330,9 @@
 }
 
 .plot_pie <- function(raw_vec, label, levels_order = NULL, color_palette = "colorblind") {
-  lvls <- if (!is.null(levels_order) && length(levels_order) > 0L) as.character(levels_order) else jaspNg::jasp_factor_levels(raw_vec)
   vals <- as.character(raw_vec[!is.na(raw_vec) & nzchar(as.character(raw_vec))])
   if (length(vals) == 0L) return(NULL)
-  ord_lvls <- c(intersect(lvls, unique(vals)), sort(setdiff(unique(vals), lvls)))
+  ord_lvls <- .ordered_levels_for_col(raw_vec, levels_order = levels_order, observed_only = TRUE, sort_extra = TRUE)
   tbl <- table(factor(vals, levels = ord_lvls))
   tbl <- tbl[tbl > 0L]
   jaspGraphsNg::jg_pie(
@@ -397,7 +353,7 @@
   vals <- as.character(raw_vec)
   ok <- !is.na(vals) & nzchar(vals)
   if (!is.null(count_vec)) {
-    cv <- suppressWarnings(as.numeric(count_vec))
+    cv <- jaspNg::jasp_to_numeric(count_vec)
     ok <- ok & is.finite(cv) & cv >= 0
     if (sum(ok) == 0L) return(NULL)
     agg <- tapply(cv[ok], vals[ok], sum)
@@ -426,73 +382,42 @@
 .plot_dot <- function(raw_vec, label, is_numeric_var = TRUE, row_ids = NULL, levels_order = NULL) {
   rids <- if (!is.null(row_ids)) as.integer(row_ids) else seq.int(0L, length(raw_vec) - 1L)
   if (isTRUE(is_numeric_var)) {
-    x <- suppressWarnings(as.numeric(raw_vec))
+    x <- jaspNg::jasp_to_numeric(raw_vec)
     ok <- is.finite(x)
     x <- x[ok]; rids <- rids[ok]
     if (length(x) < 1L) return(NULL)
     lo <- min(x); hi <- max(x)
     n_bins <- min(30L, max(5L, as.integer(round(sqrt(length(x))))))
-    if (lo == hi) {
-      bcenters <- rep(lo, length(x))
+    bcenters <- if (lo == hi) {
+      rep(lo, length(x))
     } else {
       edges <- seq(lo, hi, length.out = n_bins + 1L)
       idx <- pmin(pmax(findInterval(x, edges, rightmost.closed = TRUE), 1L), n_bins)
-      mids <- 0.5 * (edges[-length(edges)] + edges[-1L])
-      bcenters <- mids[idx]
+      (0.5 * (edges[-length(edges)] + edges[-1L]))[idx]
     }
-    stack_pos <- integer(length(x))
-    cnt_env <- new.env(hash = TRUE, parent = emptyenv())
-    for (i in seq_along(x)) {
-      key <- sprintf("%.12g", bcenters[i])
-      cval <- if (exists(key, envir = cnt_env, inherits = FALSE)) get(key, envir = cnt_env) + 1L else 1L
-      assign(key, cval, envir = cnt_env)
-      stack_pos[i] <- cval
-    }
+    stack_pos <- as.integer(stats::ave(seq_along(x), sprintf("%.12g", bcenters), FUN = seq_along))
     df <- data.frame(`_row_id` = rids, x = bcenters, value = x, stack = stack_pos, check.names = FALSE)
-    return(
-      jaspGraphsNg::vl_chart(df) |>
-        jaspGraphsNg::vl_mark_circle(clip = TRUE) |>
-        jaspGraphsNg::vl_encode(
-          x = jaspGraphsNg::vl_q("x", title = label, scale = jaspGraphsNg::vl_scale(zero = FALSE)),
-          y = jaspGraphsNg::vl_q("stack", title = NULL, axis = jaspGraphsNg::vl_axis(labels = FALSE, ticks = FALSE, grid = FALSE)),
-          opacity = jaspGraphsNg::vl_cond("jasp_select", 0.90, 0.25),
-          size    = jaspGraphsNg::vl_cond("jasp_select", 70, 44),
-          tooltip = list(
-            jaspGraphsNg::vl_tooltip("_row_id:Q", title = "Row"),
-            jaspGraphsNg::vl_tooltip("value:Q", format = ".3f", title = label)
-          )
-        ) |>
-        jaspGraphsNg::vl_params(jaspGraphsNg::vl_select_points("jasp_select", fields = "_row_id", toggle = TRUE)) |>
-        jaspGraphsNg::vl_properties(width = 460L, height = 300L)
-    )
+    x_enc <- jaspGraphsNg::vl_q("x", title = label, scale = jaspGraphsNg::vl_scale(zero = FALSE))
+    tt_val <- jaspGraphsNg::vl_tooltip("value:Q", format = ".3f", title = label)
+  } else {
+    vals <- as.character(raw_vec)
+    ok <- !is.na(vals) & nzchar(vals)
+    vals <- vals[ok]; rids <- rids[ok]
+    if (length(vals) == 0L) return(NULL)
+    order_lvls <- .ordered_levels_for_col(raw_vec, levels_order = levels_order, observed_only = TRUE, sort_extra = TRUE)
+    stack_pos <- as.integer(stats::ave(seq_along(vals), vals, FUN = seq_along))
+    df <- data.frame(`_row_id` = rids, category = vals, stack = stack_pos, check.names = FALSE, stringsAsFactors = FALSE)
+    x_enc <- jaspGraphsNg::vl_n("category", title = label, sort = order_lvls)
+    tt_val <- jaspGraphsNg::vl_tooltip("category:N", title = label)
   }
-
-  lvls <- if (!is.null(levels_order) && length(levels_order) > 0L) as.character(levels_order) else jaspNg::jasp_factor_levels(raw_vec)
-  vals <- as.character(raw_vec)
-  ok <- !is.na(vals) & nzchar(vals)
-  vals <- vals[ok]; rids <- rids[ok]
-  if (length(vals) == 0L) return(NULL)
-  order_lvls <- c(intersect(lvls, unique(vals)), sort(setdiff(unique(vals), lvls)))
-  stack_pos <- integer(length(vals))
-  cnt_env <- new.env(hash = TRUE, parent = emptyenv())
-  for (i in seq_along(vals)) {
-    k <- vals[i]
-    cval <- if (exists(k, envir = cnt_env, inherits = FALSE)) get(k, envir = cnt_env) + 1L else 1L
-    assign(k, cval, envir = cnt_env)
-    stack_pos[i] <- cval
-  }
-  df <- data.frame(`_row_id` = rids, category = vals, stack = stack_pos, check.names = FALSE, stringsAsFactors = FALSE)
   jaspGraphsNg::vl_chart(df) |>
     jaspGraphsNg::vl_mark_circle(clip = TRUE) |>
     jaspGraphsNg::vl_encode(
-      x = jaspGraphsNg::vl_n("category", title = label, sort = order_lvls),
-      y = jaspGraphsNg::vl_q("stack", title = NULL, axis = jaspGraphsNg::vl_axis(labels = FALSE, ticks = FALSE, grid = FALSE)),
+      x       = x_enc,
+      y       = jaspGraphsNg::vl_q("stack", title = NULL, axis = jaspGraphsNg::vl_axis(labels = FALSE, ticks = FALSE, grid = FALSE)),
       opacity = jaspGraphsNg::vl_cond("jasp_select", 0.90, 0.25),
       size    = jaspGraphsNg::vl_cond("jasp_select", 70, 44),
-      tooltip = list(
-        jaspGraphsNg::vl_tooltip("_row_id:Q", title = "Row"),
-        jaspGraphsNg::vl_tooltip("category:N", title = label)
-      )
+      tooltip = list(jaspGraphsNg::vl_tooltip("_row_id:Q", title = "Row"), tt_val)
     ) |>
     jaspGraphsNg::vl_params(jaspGraphsNg::vl_select_points("jasp_select", fields = "_row_id", toggle = TRUE)) |>
     jaspGraphsNg::vl_properties(width = 460L, height = 300L)
@@ -551,12 +476,10 @@
                           display_value = FALSE, show_legend = FALSE,
                           tile_ratio = 1.0, text_rel_size = 1.0,
                           color_palette = "colorblind") {
-  h_all <- if (!is.null(h_levels) && length(h_levels) > 0L) as.character(h_levels) else jaspNg::jasp_factor_levels(horiz_vec)
-  v_all <- if (!is.null(v_levels) && length(v_levels) > 0L) as.character(v_levels) else jaspNg::jasp_factor_levels(vert_vec)
   hv <- as.character(horiz_vec); vv <- as.character(vert_vec)
   ok <- !is.na(hv) & nzchar(hv) & !is.na(vv) & nzchar(vv)
   if (isTRUE(is_numeric_var)) {
-    xv <- suppressWarnings(as.numeric(raw_vec))
+    xv <- jaspNg::jasp_to_numeric(raw_vec)
     ok <- ok & is.finite(xv)
     xv <- xv[ok]
   } else {
@@ -568,8 +491,8 @@
   hv <- hv[ok]; vv <- vv[ok]
   if (length(hv) == 0L) return(NULL)
 
-  hlvls <- c(intersect(h_all, unique(hv)), sort(setdiff(unique(hv), h_all)))
-  vlvls <- c(intersect(v_all, unique(vv)), sort(setdiff(unique(vv), v_all)))
+  hlvls <- .ordered_levels_for_col(hv, levels_order = h_levels %||% jaspNg::jasp_factor_levels(horiz_vec), observed_only = TRUE, sort_extra = TRUE)
+  vlvls <- .ordered_levels_for_col(vv, levels_order = v_levels %||% jaspNg::jasp_factor_levels(vert_vec), observed_only = TRUE, sort_extra = TRUE)
 
   ratio <- max(0.2, min(5.0, as.numeric(tile_ratio)))
   n_h <- max(1L, length(hlvls)); n_v <- max(1L, length(vlvls))

@@ -4,35 +4,22 @@
 
 .coerce_single_str <- function(val, default = "") {
   u <- jaspNg::jasp_unwrap_scalar(val)
-  if (is.null(u) || length(u) == 0L) return(default)
-  if (is.list(u)) {
-    u <- unlist(u, use.names = FALSE)
-    if (length(u) == 0L) return(default)
-  }
-  s <- as.character(u[1L])
-  if (is.na(s)) default else s
+  if (is.list(u)) u <- unlist(u, use.names = FALSE)
+  jaspNg::jasp_cell_str(u, default = default)
 }
 
 .coerce_opt_float <- function(val, default = NA_real_) {
   u <- jaspNg::jasp_unwrap_scalar(val)
-  if (is.null(u) || length(u) == 0L) return(default)
-  if (is.list(u)) {
-    u <- unlist(u, use.names = FALSE)
-    if (length(u) == 0L) return(default)
-  }
-  if (is.character(u)) {
-    s <- trimws(u[1L])
-    if (!nzchar(s)) return(default)
-    v <- suppressWarnings(as.numeric(s))
-  } else {
-    v <- suppressWarnings(as.numeric(u[1L]))
-  }
-  if (is.na(v) || !is.finite(v)) default else as.numeric(v)
+  if (is.list(u)) u <- unlist(u, use.names = FALSE)
+  if (length(u) == 0L) return(default)
+  jaspNg::jasp_cell_num(u[1L], allow_nan = FALSE, allow_inf = FALSE) %||% default
 }
 
 .coerce_opt_int <- function(val, default = NA_integer_) {
-  f <- .coerce_opt_float(val, default = NA_real_)
-  if (is.na(f) || !is.finite(f)) default else as.integer(round(f))
+  u <- jaspNg::jasp_unwrap_scalar(val)
+  if (is.list(u)) u <- unlist(u, use.names = FALSE)
+  if (length(u) == 0L) return(default)
+  jaspNg::jasp_cell_int(u[1L]) %||% default
 }
 
 #' Normalize QML violin smoothing PercentField (`100` -> `1.0`, `33` -> `0.33`, or already `0.33`/`1.0`).
@@ -62,7 +49,7 @@
   toks <- strsplit(trimws(s), "[\\s,;]+", perl = TRUE)[[1L]]
   toks <- toks[nzchar(toks)]
   if (length(toks) == 0L) return(numeric(0))
-  vals <- suppressWarnings(as.numeric(toks))
+  vals <- jaspNg::jasp_to_numeric(toks)
   vals[is.finite(vals)]
 }
 
@@ -113,17 +100,9 @@
   if (inherits(vec, "difftime")) {
     secs <- as.numeric(vec, units = "secs")
     du <- if (is.list(meta) && !is.null(meta$duration_unit)) tolower(trimws(as.character(meta$duration_unit)[1L])) else "s"
-    return(switch(du,
-      ms  = secs * 1000.0,
-      min = secs / 60.0,
-      h   = secs / 3600.0,
-      d   = secs / 86400.0,
-      secs
-    ))
+    return(switch(du, ms = secs * 1000.0, min = secs / 60.0, h = secs / 3600.0, d = secs / 86400.0, secs))
   }
-  if (inherits(vec, "hms")) return(as.numeric(vec))
-  if (is.factor(vec)) return(suppressWarnings(as.numeric(as.character(vec))))
-  suppressWarnings(as.numeric(vec))
+  jaspNg::jasp_to_numeric(vec)
 }
 
 .vec_to_str <- function(vec) {
@@ -133,18 +112,35 @@
 }
 
 #' Return canonical JASP factor level order (never alphabetically scrambled).
-.ordered_levels_for_col <- function(vec, observed_only = FALSE) {
-  lvls <- jaspNg::jasp_factor_levels(vec)
+.ordered_levels_for_col <- function(vec, levels_order = NULL, observed_only = FALSE, sort_extra = FALSE) {
+  lvls <- if (!is.null(levels_order) && length(levels_order) > 0L) {
+    as.character(levels_order)
+  } else {
+    jaspNg::jasp_factor_levels(vec)
+  }
   raw_s <- .vec_to_str(vec)
   obs <- unique(raw_s[!is.na(raw_s) & nzchar(raw_s)])
-  if (length(lvls) == 0L) return(obs)
-  if (isTRUE(observed_only)) {
-    present <- lvls[lvls %in% obs]
-    extra <- setdiff(obs, present)
-    return(c(present, extra))
+  if (length(lvls) == 0L) return(if (isTRUE(sort_extra)) sort(obs) else obs)
+  base_lvls <- if (isTRUE(observed_only)) lvls[lvls %in% obs] else lvls
+  extra <- setdiff(obs, base_lvls)
+  if (isTRUE(sort_extra)) extra <- sort(extra)
+  c(base_lvls, extra)
+}
+
+#' Tukey boxplot five-number summary `(ymin, q1, median, q3, ymax)` with configurable fence coefficient.
+.tukey_box_stats <- function(vals, coef = 1.5, qtype = 7L) {
+  vals <- as.numeric(vals)
+  vals <- vals[is.finite(vals)]
+  if (length(vals) == 0L) {
+    return(c(ymin = NA_real_, q1 = NA_real_, median = NA_real_, q3 = NA_real_, ymax = NA_real_))
   }
-  extra <- setdiff(obs, lvls)
-  c(lvls, extra)
+  qs <- unname(stats::quantile(vals, probs = c(0.25, 0.50, 0.75), type = as.integer(qtype), names = FALSE))
+  iqr <- qs[3L] - qs[1L]
+  in_lo <- vals[vals >= qs[1L] - coef * iqr]
+  in_hi <- vals[vals <= qs[3L] + coef * iqr]
+  ymin <- if (length(in_lo) > 0L) min(qs[1L], min(in_lo)) else qs[1L]
+  ymax <- if (length(in_hi) > 0L) max(qs[3L], max(in_hi)) else qs[3L]
+  c(ymin = ymin, q1 = qs[1L], median = qs[2L], q3 = qs[3L], ymax = ymax)
 }
 
 .safe_col_meta <- function(ds_or_view, col) {
@@ -193,28 +189,31 @@
   if (m %in% c("loess", "smooth", "gam")) {
     if (n >= 4L && n_uniq >= 3L) {
       deg_l <- if (n >= 6L && n_uniq >= 4L) 2L else 1L
-      lo_res <- tryCatch({
-        fit_lo <- suppressWarnings(stats::loess(
-          ys ~ xs,
-          span = span,
-          degree = deg_l,
-          control = stats::loess.control(surface = "direct")
-        ))
-        pr <- suppressWarnings(stats::predict(fit_lo, newdata = data.frame(xs = xg), se = TRUE))
-        fit_v <- as.numeric(pr$fit)
-        se_v  <- as.numeric(pr$se.fit)
-        df_l  <- as.numeric(pr$df)
-        if (!is.finite(df_l) || df_l < 1.0) df_l <- max(1.0, n - 3.0)
-        if (all(is.finite(fit_v))) {
-          se_v[!is.finite(se_v)] <- 0.0
-          crit <- stats::qt(0.5 + 0.5 * ci_level, df = df_l)
-          yh <- y_mid + fit_v * y_sc
-          hw <- crit * se_v * y_sc
-          list(x = x_grid, y = yh, lo = yh - hw, hi = yh + hw)
-        } else {
-          NULL
-        }
-      }, error = function(e) NULL)
+      lo_res <- tryCatch(
+        jaspNg::jasp_with_sandbox_guards(single_core = FALSE, null_device = FALSE, suppress_warnings = TRUE, {
+          fit_lo <- stats::loess(
+            ys ~ xs,
+            span = span,
+            degree = deg_l,
+            control = stats::loess.control(surface = "direct")
+          )
+          pr <- stats::predict(fit_lo, newdata = data.frame(xs = xg), se = TRUE)
+          fit_v <- as.numeric(pr$fit)
+          se_v  <- as.numeric(pr$se.fit)
+          df_l  <- as.numeric(pr$df)
+          if (!is.finite(df_l) || df_l < 1.0) df_l <- max(1.0, n - 3.0)
+          if (all(is.finite(fit_v))) {
+            se_v[!is.finite(se_v)] <- 0.0
+            crit <- stats::qt(0.5 + 0.5 * ci_level, df = df_l)
+            yh <- y_mid + fit_v * y_sc
+            hw <- crit * se_v * y_sc
+            list(x = x_grid, y = yh, lo = yh - hw, hi = yh + hw)
+          } else {
+            NULL
+          }
+        }),
+        error = function(e) NULL
+      )
       if (!is.null(lo_res)) return(lo_res)
     }
     m <- "lm"
@@ -232,8 +231,12 @@
   } else {
     ys ~ xs + I(xs^2) + I(xs^3)
   }
-  fit_lm <- suppressWarnings(stats::lm(form_lm, data = df_fit))
-  pr <- suppressWarnings(stats::predict(fit_lm, newdata = data.frame(xs = xg), se.fit = TRUE))
+  lm_out <- jaspNg::jasp_with_sandbox_guards(single_core = FALSE, null_device = FALSE, suppress_warnings = TRUE, {
+    fit_lm <- stats::lm(form_lm, data = df_fit)
+    list(fit = fit_lm, pr = stats::predict(fit_lm, newdata = data.frame(xs = xg), se.fit = TRUE))
+  })
+  fit_lm <- lm_out$fit
+  pr <- lm_out$pr
   fit_v <- as.numeric(pr$fit)
   if (!all(is.finite(fit_v))) return(NULL)
   yh <- y_mid + fit_v * y_sc

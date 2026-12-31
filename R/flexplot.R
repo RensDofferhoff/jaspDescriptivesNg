@@ -76,19 +76,15 @@ FlexplotOptions <- jaspNg::jasp_options(
     used_cols <- unique(c(dependent, variables, paneled_vars))
 
     decl_map <- stats::setNames(rep("", length(used_cols)), used_cols)
+    fill_decl <- function(cols_v, types_v) {
+      for (i in seq_len(min(length(cols_v), length(types_v)))) {
+        c_nm <- cols_v[i]
+        if (!nzchar(decl_map[[c_nm]])) decl_map[[c_nm]] <<- as.character(types_v[i] %||% "")[1L]
+      }
+    }
     decl_map[[dependent]] <- as.character(dep_type_decl %||% "")[1L]
-    for (i in seq_along(variables)) {
-      c_nm <- variables[i]
-      if (!nzchar(decl_map[[c_nm]]) && i <= length(var_types_decl)) {
-        decl_map[[c_nm]] <- as.character(var_types_decl[i] %||% "")[1L]
-      }
-    }
-    for (i in seq_along(paneled_vars)) {
-      c_nm <- paneled_vars[i]
-      if (!nzchar(decl_map[[c_nm]]) && i <= length(panel_types_decl)) {
-        decl_map[[c_nm]] <- as.character(panel_types_decl[i] %||% "")[1L]
-      }
-    }
+    fill_decl(variables, var_types_decl)
+    fill_decl(paneled_vars, panel_types_decl)
 
     display_names <- stats::setNames(
       vapply(used_cols, function(c_nm) sub$display_name(c_nm), character(1L)),
@@ -163,19 +159,13 @@ flexplot <- jaspNg::jasp_analysis(
   proj_cols <- unique(c(dep, variables, paneled))
   sub <- data$select(proj_cols)
 
+  take_types <- function(field, cols_v) {
+    all_t <- jaspNg::jasp_qml_types(opts, field)
+    if (length(cols_v) > 0L && length(all_t) > 0L) all_t[seq_len(min(length(cols_v), length(all_t)))] else character(0)
+  }
   dep_type_decl    <- jaspNg::jasp_qml_type(opts, "dependent", default = "") %||% ""
-  var_types_all    <- jaspNg::jasp_qml_types(opts, "variables")
-  var_types_decl   <- if (length(variables) > 0L && length(var_types_all) > 0L) {
-    var_types_all[seq_len(min(length(variables), length(var_types_all)))]
-  } else {
-    character(0)
-  }
-  panel_types_all  <- jaspNg::jasp_qml_types(opts, "paneled_vars")
-  panel_types_decl <- if (length(paneled) > 0L && length(panel_types_all) > 0L) {
-    panel_types_all[seq_len(min(length(paneled), length(panel_types_all)))]
-  } else {
-    character(0)
-  }
+  var_types_decl   <- take_types("variables", variables)
+  panel_types_decl <- take_types("paneled_vars", paneled)
 
   out <- .build_flexplot_step(
     sub              = sub,

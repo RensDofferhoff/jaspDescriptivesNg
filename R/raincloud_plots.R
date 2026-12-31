@@ -79,76 +79,40 @@ RaincloudPlotsOptions <- jaspNg::jasp_options(
 
 .parse_raincloud_custom_table <- function(raw_table) {
   empty <- list(sides = character(0), lowers = numeric(0), uppers = numeric(0), colors = character(0))
-  if (is.null(raw_table) || length(raw_table) == 0L) return(empty)
-  if (!is.list(raw_table)) return(empty)
+  if (is.null(raw_table) || length(raw_table) == 0L || !is.list(raw_table)) return(empty)
 
   col_values <- function(col_entry) {
-    if (is.list(col_entry) && !is.null(names(col_entry)) && ("values" %in% names(col_entry))) {
-      vals <- col_entry$values
-      if (is.list(vals)) return(lapply(vals, jaspNg::jasp_unwrap_scalar))
-      return(as.list(vals))
-    }
-    if (is.list(col_entry)) return(lapply(col_entry, jaspNg::jasp_unwrap_scalar))
-    as.list(col_entry)
+    vals <- if (is.list(col_entry) && !is.null(names(col_entry)) && ("values" %in% names(col_entry))) col_entry$values else col_entry
+    if (is.list(vals)) lapply(vals, jaspNg::jasp_unwrap_scalar) else as.list(vals)
+  }
+  normalize_cols <- function(c0, c1, c2, c3) {
+    list(
+      sides  = vapply(c0, function(x) if (startsWith(tolower(trimws(.coerce_single_str(x, "R"))), "l")) "l" else "r", character(1L)),
+      lowers = vapply(c1, function(x) .coerce_opt_float(x, 0.0), numeric(1L)),
+      uppers = vapply(c2, function(x) .coerce_opt_float(x, 0.0), numeric(1L)),
+      colors = vapply(c3, function(x) jaspGraphsNg::jg_sanitize_css_color(.coerce_single_str(x, "#00A9E6"), fallback = "#00A9E6"), character(1L))
+    )
   }
 
   # Standard JASP TableView format: 4 column lists `list(list(values = ...), ...)`
   if (length(raw_table) >= 4L &&
       all(vapply(raw_table[1:4], function(el) is.list(el) && !is.null(names(el)) && ("values" %in% names(el)), logical(1L)))) {
-    c0 <- col_values(raw_table[[1L]])
-    c1 <- col_values(raw_table[[2L]])
-    c2 <- col_values(raw_table[[3L]])
-    c3 <- col_values(raw_table[[4L]])
-    sides <- vapply(c0, function(x) {
-      s <- tolower(trimws(.coerce_single_str(x, "R")))
-      if (startsWith(s, "l")) "l" else "r"
-    }, character(1L))
-    lowers <- vapply(c1, function(x) .coerce_opt_float(x, 0.0), numeric(1L))
-    uppers <- vapply(c2, function(x) .coerce_opt_float(x, 0.0), numeric(1L))
-    colors <- vapply(c3, function(x) {
-      jaspGraphsNg::jg_sanitize_css_color(.coerce_single_str(x, "#00A9E6"), fallback = "#00A9E6")
-    }, character(1L))
-    return(list(sides = sides, lowers = lowers, uppers = uppers, colors = colors))
+    return(normalize_cols(col_values(raw_table[[1L]]), col_values(raw_table[[2L]]), col_values(raw_table[[3L]]), col_values(raw_table[[4L]])))
   }
 
   # Row-oriented fallback: `list(list(Orientation = "L", "Lower Limit" = 0, ...), ...)`
   if (all(vapply(raw_table, function(r) is.list(r) && !is.null(names(r)), logical(1L)))) {
-    sides <- character(length(raw_table))
-    lowers <- numeric(length(raw_table))
-    uppers <- numeric(length(raw_table))
-    colors <- character(length(raw_table))
-    for (i in seq_along(raw_table)) {
-      r <- raw_table[[i]]
-      s_raw <- r[["Orientation"]] %||% r[["side"]] %||% "R"
-      s <- tolower(trimws(.coerce_single_str(s_raw, "R")))
-      sides[i] <- if (startsWith(s, "l")) "l" else "r"
-      lowers[i] <- .coerce_opt_float(r[["Lower Limit"]] %||% r[["lower"]] %||% 0.0, 0.0)
-      uppers[i] <- .coerce_opt_float(r[["Upper Limit"]] %||% r[["upper"]] %||% 0.0, 0.0)
-      c_raw <- r[["Color"]] %||% r[["color"]] %||% "#00A9E6"
-      colors[i] <- jaspGraphsNg::jg_sanitize_css_color(.coerce_single_str(c_raw, "#00A9E6"), fallback = "#00A9E6")
-    }
-    return(list(sides = sides, lowers = lowers, uppers = uppers, colors = colors))
+    return(normalize_cols(
+      lapply(raw_table, function(r) r[["Orientation"]] %||% r[["side"]] %||% "R"),
+      lapply(raw_table, function(r) r[["Lower Limit"]] %||% r[["lower"]] %||% 0.0),
+      lapply(raw_table, function(r) r[["Upper Limit"]] %||% r[["upper"]] %||% 0.0),
+      lapply(raw_table, function(r) r[["Color"]] %||% r[["color"]] %||% "#00A9E6")
+    ))
   }
-
   empty
 }
 
 # ── Per-Cloud Statistics & Cousineau-Morey Within-Subject Intervals ──────────
-
-.tukey_box_stats <- function(vals) {
-  vals <- as.numeric(vals)
-  vals <- vals[is.finite(vals)]
-  if (length(vals) == 0L) {
-    return(c(ymin = NA_real_, q1 = NA_real_, median = NA_real_, q3 = NA_real_, ymax = NA_real_))
-  }
-  qs <- unname(stats::quantile(vals, probs = c(0.25, 0.50, 0.75), type = 7L, names = FALSE))
-  iqr <- qs[3L] - qs[1L]
-  in_lo <- vals[vals >= qs[1L] - 1.5 * iqr]
-  in_hi <- vals[vals <= qs[3L] + 1.5 * iqr]
-  ymin <- if (length(in_lo) > 0L) min(qs[1L], min(in_lo)) else qs[1L]
-  ymax <- if (length(in_hi) > 0L) max(qs[3L], max(in_hi)) else qs[3L]
-  c(ymin = ymin, q1 = qs[1L], median = qs[2L], q3 = qs[3L], ymax = ymax)
-}
 
 .raincloud_combi_key <- function(p, s) paste(p, s, sep = "\x1f")
 
@@ -161,17 +125,23 @@ RaincloudPlotsOptions <- jaspNg::jasp_options(
   keys <- vapply(combis, function(c_el) .raincloud_combi_key(c_el[1L], c_el[2L]), character(1L))
   obs_keys <- paste(prim, sec, sep = "\x1f")
 
+  finish_cell <- function(mu, sd_v, n) {
+    if (n == 0L) return(list(mean = NA_real_, sd = NA_real_, se = NA_real_, lo = NA_real_, hi = NA_real_))
+    se_v <- if (n > 1L && is.finite(sd_v)) sd_v / sqrt(n) else NA_real_
+    bounds <- if (identical(interval_option, "ci")) {
+      if (n > 1L && is.finite(se_v)) jaspStatsNg::js_t_ci(mu, se_v, df = n - 1L, ci_level = ci_width) else c(NA_real_, NA_real_)
+    } else {
+      hw <- if (identical(interval_option, "sd")) sd_v else se_v
+      if (is.finite(hw)) c(mu - hw, mu + hw) else c(NA_real_, NA_real_)
+    }
+    list(mean = mu, sd = sd_v, se = se_v, lo = bounds[1L], hi = bounds[2L])
+  }
+
   within_prim <- FALSE
   within_sec <- FALSE
   if (!is.null(obs_ids) && length(obs_ids) == n_tot && n_tot > 0L) {
-    if (isTRUE(has_primary)) {
-      by_id <- split(prim, obs_ids)
-      within_prim <- any(vapply(by_id, function(v) length(unique(v)) > 1L, logical(1L)))
-    }
-    if (isTRUE(has_secondary)) {
-      by_id_s <- split(sec, obs_ids)
-      within_sec <- any(vapply(by_id_s, function(v) length(unique(v)) > 1L, logical(1L)))
-    }
+    if (isTRUE(has_primary)) within_prim <- any(vapply(split(prim, obs_ids), function(v) length(unique(v)) > 1L, logical(1L)))
+    if (isTRUE(has_secondary)) within_sec <- any(vapply(split(sec, obs_ids), function(v) length(unique(v)) > 1L, logical(1L)))
   }
   is_within <- isTRUE(within_prim) || isTRUE(within_sec)
 
@@ -180,53 +150,25 @@ RaincloudPlotsOptions <- jaspNg::jasp_options(
     for (k in keys) {
       arr <- y[obs_keys == k]
       n <- length(arr)
-      if (n == 0L) {
-        res[[k]] <- list(mean = NA_real_, sd = NA_real_, se = NA_real_, lo = NA_real_, hi = NA_real_)
-        next
-      }
-      ms <- jaspStatsNg::js_safe_mean_and_std(arr, ddof = 1L)
-      mu <- ms$mean
-      sd_v <- if (n > 1L) ms$sd else NA_real_
-      se_v <- if (n > 1L && is.finite(sd_v)) sd_v / sqrt(n) else NA_real_
-      hw <- if (identical(interval_option, "sd")) {
-        sd_v
-      } else if (identical(interval_option, "se")) {
-        se_v
-      } else if (n > 1L && is.finite(se_v)) {
-        stats::qt(0.5 + 0.5 * ci_width, df = n - 1L) * se_v
-      } else {
-        NA_real_
-      }
-      res[[k]] <- list(
-        mean = mu,
-        sd   = sd_v,
-        se   = se_v,
-        lo   = if (is.finite(hw)) mu - hw else NA_real_,
-        hi   = if (is.finite(hw)) mu + hw else NA_real_
-      )
+      ms <- if (n > 0L) jaspStatsNg::js_safe_mean_and_std(arr, ddof = 1L) else list(mean = NA_real_, sd = NA_real_)
+      res[[k]] <- finish_cell(ms$mean, if (n > 1L) ms$sd else NA_real_, n)
     }
     return(res)
   }
 
   # Cousineau-Morey (2008) within-subject normalization
-  between_key <- function(pv, sv) {
-    parts <- character(0)
-    if (isTRUE(has_primary) && !isTRUE(within_prim)) parts <- c(parts, pv)
-    if (isTRUE(has_secondary) && !isTRUE(within_sec)) parts <- c(parts, sv)
+  part_key <- function(pv, sv, want_within) {
+    parts <- c(
+      if (isTRUE(has_primary) && identical(isTRUE(within_prim), want_within)) pv,
+      if (isTRUE(has_secondary) && identical(isTRUE(within_sec), want_within)) sv
+    )
     paste(parts, collapse = "\x1e")
   }
-  within_key <- function(pv, sv) {
-    parts <- character(0)
-    if (isTRUE(has_primary) && isTRUE(within_prim)) parts <- c(parts, pv)
-    if (isTRUE(has_secondary) && isTRUE(within_sec)) parts <- c(parts, sv)
-    paste(parts, collapse = "\x1e")
-  }
-
-  w_cells <- unique(vapply(combis, function(c_el) within_key(c_el[1L], c_el[2L]), character(1L)))
+  w_cells <- unique(vapply(combis, function(c_el) part_key(c_el[1L], c_el[2L], TRUE), character(1L)))
   k_within <- max(2L, length(w_cells))
   morey_corr <- sqrt(k_within / (k_within - 1.0))
 
-  b_keys <- vapply(seq_len(n_tot), function(i) between_key(prim[i], sec[i]), character(1L))
+  b_keys <- vapply(seq_len(n_tot), function(i) part_key(prim[i], sec[i], FALSE), character(1L))
   subj_keys <- paste(b_keys, obs_ids, sep = "\x1d")
   subj_means <- tapply(y, subj_keys, jaspStatsNg::js_safe_mean)
   between_means <- tapply(y, b_keys, jaspStatsNg::js_safe_mean)
@@ -235,31 +177,10 @@ RaincloudPlotsOptions <- jaspNg::jasp_options(
   for (k in keys) {
     sel <- (obs_keys == k)
     raw_arr <- y[sel]
-    norm_arr <- y_norm[sel]
     n <- length(raw_arr)
-    if (n == 0L) {
-      res[[k]] <- list(mean = NA_real_, sd = NA_real_, se = NA_real_, lo = NA_real_, hi = NA_real_)
-      next
-    }
-    mu <- jaspStatsNg::js_safe_mean(raw_arr)
-    sd_adj <- if (n > 1L) jaspStatsNg::js_safe_std(norm_arr, ddof = 1L) * morey_corr else NA_real_
-    se_adj <- if (n > 1L && is.finite(sd_adj)) sd_adj / sqrt(n) else NA_real_
-    hw <- if (identical(interval_option, "sd")) {
-      sd_adj
-    } else if (identical(interval_option, "se")) {
-      se_adj
-    } else if (n > 1L && is.finite(se_adj)) {
-      stats::qt(0.5 + 0.5 * ci_width, df = n - 1L) * se_adj
-    } else {
-      NA_real_
-    }
-    res[[k]] <- list(
-      mean = mu,
-      sd   = sd_adj,
-      se   = se_adj,
-      lo   = if (is.finite(hw)) mu - hw else NA_real_,
-      hi   = if (is.finite(hw)) mu + hw else NA_real_
-    )
+    mu <- if (n > 0L) jaspStatsNg::js_safe_mean(raw_arr) else NA_real_
+    sd_adj <- if (n > 1L) jaspStatsNg::js_safe_std(y_norm[sel], ddof = 1L) * morey_corr else NA_real_
+    res[[k]] <- finish_cell(mu, sd_adj, n)
   }
   res
 }
@@ -824,25 +745,17 @@ RaincloudPlotsOptions <- jaspNg::jasp_options(
 
     want_fill_legend <- isTRUE(use_fill_color) && (isTRUE(fill_is_secondary) || isTRUE(show_legend))
     fill_legend <- if (want_fill_legend) jaspGraphsNg::vl_legend(title = fill_title) else NULL
-
-    make_fill_enc <- function() {
-      if (isTRUE(use_fill_color)) {
-        jaspGraphsNg::vl_n("group", title = fill_title, sort = fill_domain, scale = fill_scale, legend = fill_legend)
-      } else {
-        jaspGraphsNg::vl_value("#7F7F7F")
-      }
+    group_enc <- if (isTRUE(use_fill_color)) {
+      jaspGraphsNg::vl_n("group", title = fill_title, sort = fill_domain, scale = fill_scale, legend = fill_legend)
+    } else {
+      NULL
     }
-    make_color_enc <- function() {
-      if (isTRUE(use_fill_color)) {
-        jaspGraphsNg::vl_n("group", title = fill_title, sort = fill_domain, scale = fill_scale, legend = fill_legend)
-      } else {
-        jaspGraphsNg::vl_value("#222222")
-      }
-    }
+    make_fill_enc  <- function() group_enc %||% jaspGraphsNg::vl_value("#7F7F7F")
+    make_color_enc <- function() group_enc %||% jaspGraphsNg::vl_value("#222222")
     make_stroke_enc <- function(outline_mode) {
       if (identical(outline_mode, "none")) return(jaspGraphsNg::vl_value(NULL))
       if (identical(outline_mode, "black") || !isTRUE(use_fill_color)) return(jaspGraphsNg::vl_value("#222222"))
-      jaspGraphsNg::vl_n("group", title = fill_title, sort = fill_domain, scale = fill_scale, legend = fill_legend)
+      group_enc
     }
     make_pos_enc <- function(field, with_axis = FALSE) {
       if (isTRUE(with_axis)) {
@@ -851,39 +764,36 @@ RaincloudPlotsOptions <- jaspNg::jasp_options(
         jaspGraphsNg::vl_q(field, scale = pos_scale, title = prim_label)
       }
     }
-    make_val_enc <- function(field) {
-      jaspGraphsNg::vl_q(field, scale = val_scale, title = dv_label)
-    }
+    make_val_enc <- function(field) jaspGraphsNg::vl_q(field, scale = val_scale, title = dv_label)
 
     layers <- list()
     axis_attached <- FALSE
+    encode_orient <- function(ch, pos_f, val_f, pos2_f = NULL, val2_f = NULL, attach_axis = TRUE, ...) {
+      p_enc  <- make_pos_enc(pos_f, with_axis = isTRUE(attach_axis) && !axis_attached)
+      v_enc  <- make_val_enc(val_f)
+      p2_enc <- if (!is.null(pos2_f)) jaspGraphsNg::vl_field(pos2_f) else NULL
+      v2_enc <- if (!is.null(val2_f)) jaspGraphsNg::vl_field(val2_f) else NULL
+      if (isTRUE(attach_axis)) axis_attached <<- TRUE
+      if (isTRUE(horizontal)) {
+        ch |> jaspGraphsNg::vl_encode(x = v_enc, x2 = v2_enc, y = p_enc, y2 = p2_enc, ...)
+      } else {
+        ch |> jaspGraphsNg::vl_encode(x = p_enc, x2 = p2_enc, y = v_enc, y2 = v2_enc, ...)
+      }
+    }
 
     # Layer 1: ID connecting lines
     if (length(id_line_parts) > 0L && obs_line_opacity > 0.0) {
       id_df <- do.call(rbind, id_line_parts)
       id_df <- id_df[order(id_df$obs_id, id_df$primary_idx), , drop = FALSE]
       col_id <- if (isTRUE(fill_is_secondary) && !has_cov) make_color_enc() else jaspGraphsNg::vl_value("#444444")
-      ch_id <- jaspGraphsNg::vl_chart(id_df) |>
-        jaspGraphsNg::vl_mark_line(opacity = obs_line_opacity, strokeWidth = max(0.5, obs_line_width), clip = TRUE)
-      if (isTRUE(horizontal)) {
-        ch_id <- ch_id |> jaspGraphsNg::vl_encode(
-          x      = make_val_enc("value"),
-          y      = make_pos_enc("pos", with_axis = !axis_attached),
-          detail = jaspGraphsNg::vl_n("obs_id"),
-          order  = jaspGraphsNg::vl_q("primary_idx"),
-          color  = col_id
-        )
-      } else {
-        ch_id <- ch_id |> jaspGraphsNg::vl_encode(
-          x      = make_pos_enc("pos", with_axis = !axis_attached),
-          y      = make_val_enc("value"),
-          detail = jaspGraphsNg::vl_n("obs_id"),
-          order  = jaspGraphsNg::vl_q("primary_idx"),
-          color  = col_id
-        )
-      }
-      axis_attached <- TRUE
-      layers[[length(layers) + 1L]] <- ch_id
+      layers[[length(layers) + 1L]] <- encode_orient(
+        jaspGraphsNg::vl_chart(id_df) |>
+          jaspGraphsNg::vl_mark_line(opacity = obs_line_opacity, strokeWidth = max(0.5, obs_line_width), clip = TRUE),
+        "pos", "value",
+        detail = jaspGraphsNg::vl_n("obs_id"),
+        order  = jaspGraphsNg::vl_q("primary_idx"),
+        color  = col_id
+      )
     }
 
     # Layer 2: Half-violin area + separate outline line (VL6 Rule #5)
@@ -896,51 +806,22 @@ RaincloudPlotsOptions <- jaspNg::jasp_options(
       } else {
         jaspGraphsNg::vl_value("#444444")
       }
-
-      if (isTRUE(horizontal)) {
-        layers[[length(layers) + 1L]] <- jaspGraphsNg::vl_chart(vio_df) |>
-          jaspGraphsNg::vl_mark_area(opacity = vio_opacity, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(
-            x      = make_val_enc("value"),
-            y      = make_pos_enc("pos_base", with_axis = !axis_attached),
-            y2     = jaspGraphsNg::vl_field("pos_top"),
-            detail = jaspGraphsNg::vl_n("cloud"),
-            fill   = make_fill_enc()
-          )
-        axis_attached <- TRUE
-        if (!identical(vio_outline, "none") && vio_outline_width > 0.0) {
-          layers[[length(layers) + 1L]] <- jaspGraphsNg::vl_chart(vio_df) |>
-            jaspGraphsNg::vl_mark_line(strokeWidth = max(0.5, vio_outline_width), clip = TRUE) |>
-            jaspGraphsNg::vl_encode(
-              x      = make_val_enc("value"),
-              y      = make_pos_enc("pos_top", with_axis = FALSE),
-              detail = jaspGraphsNg::vl_n("cloud"),
-              order  = jaspGraphsNg::vl_q("value"),
-              color  = ol_col
-            )
-        }
-      } else {
-        layers[[length(layers) + 1L]] <- jaspGraphsNg::vl_chart(vio_df) |>
-          jaspGraphsNg::vl_mark_area(orient = "horizontal", opacity = vio_opacity, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(
-            x      = make_pos_enc("pos_base", with_axis = !axis_attached),
-            x2     = jaspGraphsNg::vl_field("pos_top"),
-            y      = make_val_enc("value"),
-            detail = jaspGraphsNg::vl_n("cloud"),
-            fill   = make_fill_enc()
-          )
-        axis_attached <- TRUE
-        if (!identical(vio_outline, "none") && vio_outline_width > 0.0) {
-          layers[[length(layers) + 1L]] <- jaspGraphsNg::vl_chart(vio_df) |>
-            jaspGraphsNg::vl_mark_line(strokeWidth = max(0.5, vio_outline_width), clip = TRUE) |>
-            jaspGraphsNg::vl_encode(
-              x      = make_pos_enc("pos_top", with_axis = FALSE),
-              y      = make_val_enc("value"),
-              detail = jaspGraphsNg::vl_n("cloud"),
-              order  = jaspGraphsNg::vl_q("value"),
-              color  = ol_col
-            )
-        }
+      layers[[length(layers) + 1L]] <- encode_orient(
+        jaspGraphsNg::vl_chart(vio_df) |>
+          jaspGraphsNg::vl_mark_area(orient = if (isTRUE(horizontal)) NULL else "horizontal", opacity = vio_opacity, clip = TRUE),
+        "pos_base", "value", pos2_f = "pos_top",
+        detail = jaspGraphsNg::vl_n("cloud"),
+        fill   = make_fill_enc()
+      )
+      if (!identical(vio_outline, "none") && vio_outline_width > 0.0) {
+        layers[[length(layers) + 1L]] <- encode_orient(
+          jaspGraphsNg::vl_chart(vio_df) |>
+            jaspGraphsNg::vl_mark_line(strokeWidth = max(0.5, vio_outline_width), clip = TRUE),
+          "pos_top", "value", attach_axis = FALSE,
+          detail = jaspGraphsNg::vl_n("cloud"),
+          order  = jaspGraphsNg::vl_q("value"),
+          color  = ol_col
+        )
       }
     }
 
@@ -954,43 +835,14 @@ RaincloudPlotsOptions <- jaspNg::jasp_options(
       box_stroke_val <- if (use_box_color) make_color_enc() else jaspGraphsNg::vl_value("#222222")
 
       if (!identical(box_outline, "none")) {
-        if (isTRUE(horizontal)) {
-          layers[[length(layers) + 1L]] <- jaspGraphsNg::vl_chart(wh_df) |>
-            jaspGraphsNg::vl_mark_rule(strokeWidth = b_lw, clip = TRUE) |>
-            jaspGraphsNg::vl_encode(
-              x     = make_val_enc("v_lo"),
-              x2    = jaspGraphsNg::vl_field("v_hi"),
-              y     = make_pos_enc("pos", with_axis = !axis_attached),
-              color = box_stroke_val
-            )
-          axis_attached <- TRUE
-          layers[[length(layers) + 1L]] <- jaspGraphsNg::vl_chart(cap_df) |>
-            jaspGraphsNg::vl_mark_rule(strokeWidth = b_lw, clip = TRUE) |>
-            jaspGraphsNg::vl_encode(
-              x     = make_val_enc("val"),
-              y     = make_pos_enc("p_lo", with_axis = FALSE),
-              y2    = jaspGraphsNg::vl_field("p_hi"),
-              color = box_stroke_val
-            )
-        } else {
-          layers[[length(layers) + 1L]] <- jaspGraphsNg::vl_chart(wh_df) |>
-            jaspGraphsNg::vl_mark_rule(strokeWidth = b_lw, clip = TRUE) |>
-            jaspGraphsNg::vl_encode(
-              x     = make_pos_enc("pos", with_axis = !axis_attached),
-              y     = make_val_enc("v_lo"),
-              y2    = jaspGraphsNg::vl_field("v_hi"),
-              color = box_stroke_val
-            )
-          axis_attached <- TRUE
-          layers[[length(layers) + 1L]] <- jaspGraphsNg::vl_chart(cap_df) |>
-            jaspGraphsNg::vl_mark_rule(strokeWidth = b_lw, clip = TRUE) |>
-            jaspGraphsNg::vl_encode(
-              x     = make_pos_enc("p_lo", with_axis = FALSE),
-              x2    = jaspGraphsNg::vl_field("p_hi"),
-              y     = make_val_enc("val"),
-              color = box_stroke_val
-            )
-        }
+        layers[[length(layers) + 1L]] <- encode_orient(
+          jaspGraphsNg::vl_chart(wh_df) |> jaspGraphsNg::vl_mark_rule(strokeWidth = b_lw, clip = TRUE),
+          "pos", "v_lo", val2_f = "v_hi", color = box_stroke_val
+        )
+        layers[[length(layers) + 1L]] <- encode_orient(
+          jaspGraphsNg::vl_chart(cap_df) |> jaspGraphsNg::vl_mark_rule(strokeWidth = b_lw, clip = TRUE),
+          "p_lo", "val", pos2_f = "p_hi", attach_axis = FALSE, color = box_stroke_val
+        )
       }
 
       box_tooltips <- list(
@@ -1002,7 +854,6 @@ RaincloudPlotsOptions <- jaspNg::jasp_options(
       if (has_sec) {
         box_tooltips <- append(box_tooltips, list(jaspGraphsNg::vl_tooltip("secondary:N", title = sec_label)), after = 1L)
       }
-
       rect_stroke <- if (identical(box_outline, "none")) {
         NULL
       } else if (!has_cov || identical(box_outline, "black")) {
@@ -1012,50 +863,16 @@ RaincloudPlotsOptions <- jaspNg::jasp_options(
       }
       med_col <- if (!identical(box_outline, "none")) box_stroke_val else jaspGraphsNg::vl_value("#222222")
 
-      if (isTRUE(horizontal)) {
-        rect_ch <- jaspGraphsNg::vl_chart(box_df) |>
-          jaspGraphsNg::vl_mark_rect(opacity = box_opacity, strokeWidth = if (!identical(box_outline, "none")) b_lw else 0, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(
-            x       = make_val_enc("q1"),
-            x2      = jaspGraphsNg::vl_field("q3"),
-            y       = make_pos_enc("pos_lo", with_axis = !axis_attached),
-            y2      = jaspGraphsNg::vl_field("pos_hi"),
-            fill    = make_fill_enc(),
-            stroke  = rect_stroke,
-            tooltip = box_tooltips
-          )
-        med_ch <- jaspGraphsNg::vl_chart(box_df) |>
-          jaspGraphsNg::vl_mark_rule(strokeWidth = max(1.5, b_lw + 0.8), clip = TRUE) |>
-          jaspGraphsNg::vl_encode(
-            x     = make_val_enc("median"),
-            y     = make_pos_enc("pos_lo", with_axis = FALSE),
-            y2    = jaspGraphsNg::vl_field("pos_hi"),
-            color = med_col
-          )
-      } else {
-        rect_ch <- jaspGraphsNg::vl_chart(box_df) |>
-          jaspGraphsNg::vl_mark_rect(opacity = box_opacity, strokeWidth = if (!identical(box_outline, "none")) b_lw else 0, clip = TRUE) |>
-          jaspGraphsNg::vl_encode(
-            x       = make_pos_enc("pos_lo", with_axis = !axis_attached),
-            x2      = jaspGraphsNg::vl_field("pos_hi"),
-            y       = make_val_enc("q1"),
-            y2      = jaspGraphsNg::vl_field("q3"),
-            fill    = make_fill_enc(),
-            stroke  = rect_stroke,
-            tooltip = box_tooltips
-          )
-        med_ch <- jaspGraphsNg::vl_chart(box_df) |>
-          jaspGraphsNg::vl_mark_rule(strokeWidth = max(1.5, b_lw + 0.8), clip = TRUE) |>
-          jaspGraphsNg::vl_encode(
-            x     = make_pos_enc("pos_lo", with_axis = FALSE),
-            x2    = jaspGraphsNg::vl_field("pos_hi"),
-            y     = make_val_enc("median"),
-            color = med_col
-          )
-      }
-      axis_attached <- TRUE
-      layers[[length(layers) + 1L]] <- rect_ch
-      layers[[length(layers) + 1L]] <- med_ch
+      layers[[length(layers) + 1L]] <- encode_orient(
+        jaspGraphsNg::vl_chart(box_df) |>
+          jaspGraphsNg::vl_mark_rect(opacity = box_opacity, strokeWidth = if (!identical(box_outline, "none")) b_lw else 0, clip = TRUE),
+        "pos_lo", "q1", pos2_f = "pos_hi", val2_f = "q3",
+        fill = make_fill_enc(), stroke = rect_stroke, tooltip = box_tooltips
+      )
+      layers[[length(layers) + 1L]] <- encode_orient(
+        jaspGraphsNg::vl_chart(box_df) |> jaspGraphsNg::vl_mark_rule(strokeWidth = max(1.5, b_lw + 0.8), clip = TRUE),
+        "pos_lo", "median", pos2_f = "pos_hi", attach_axis = FALSE, color = med_col
+      )
     }
 
     # Layer 4: Raw observation points with `_row_id` + `jasp_select`
@@ -1084,14 +901,9 @@ RaincloudPlotsOptions <- jaspNg::jasp_options(
           jaspGraphsNg::vl_q("cov", title = cov_label, scale = jaspGraphsNg::vl_scale(scheme = scheme),
                              legend = jaspGraphsNg::vl_legend(title = cov_label))
         } else {
-          obs_cov <- unique(prep$cov_str %||% character(0))
-          cov_dom <- prep$cov_order[prep$cov_order %in% obs_cov]
-          extra_c <- setdiff(obs_cov, cov_dom)
-          if (length(extra_c) > 0L) cov_dom <- c(cov_dom, extra_c)
+          cov_dom <- .ordered_levels_for_col(prep$cov_str %||% character(0), levels_order = prep$cov_order, observed_only = TRUE)
           jaspGraphsNg::vl_n(
-            "cov",
-            title  = cov_label,
-            sort   = cov_dom,
+            "cov", title = cov_label, sort = cov_dom,
             scale  = jaspGraphsNg::jg_discrete_color_scale(cov_dom, palette_name = covariate_palette),
             legend = jaspGraphsNg::vl_legend(title = cov_label)
           )
@@ -1102,29 +914,13 @@ RaincloudPlotsOptions <- jaspNg::jasp_options(
         jaspGraphsNg::vl_value("#333333")
       }
 
-      pt_op <- jaspGraphsNg::vl_cond("jasp_select", max(0.05, point_opacity), max(0.04, point_opacity * 0.25))
-      pt_ch <- jaspGraphsNg::vl_chart(pt_df) |>
-        jaspGraphsNg::vl_mark_circle(size = pt_area, clip = TRUE)
-      if (isTRUE(horizontal)) {
-        pt_ch <- pt_ch |> jaspGraphsNg::vl_encode(
-          x       = make_val_enc("value"),
-          y       = make_pos_enc("pos", with_axis = !axis_attached),
-          color   = pt_col,
-          opacity = pt_op,
-          tooltip = pt_tooltips
-        )
-      } else {
-        pt_ch <- pt_ch |> jaspGraphsNg::vl_encode(
-          x       = make_pos_enc("pos", with_axis = !axis_attached),
-          y       = make_val_enc("value"),
-          color   = pt_col,
-          opacity = pt_op,
-          tooltip = pt_tooltips
-        )
-      }
-      axis_attached <- TRUE
-      layers[[length(layers) + 1L]] <- pt_ch |>
-        jaspGraphsNg::vl_params(jaspGraphsNg::vl_select_points("jasp_select", fields = "_row_id", toggle = TRUE))
+      layers[[length(layers) + 1L]] <- encode_orient(
+        jaspGraphsNg::vl_chart(pt_df) |> jaspGraphsNg::vl_mark_circle(size = pt_area, clip = TRUE),
+        "pos", "value",
+        color   = pt_col,
+        opacity = jaspGraphsNg::vl_cond("jasp_select", max(0.05, point_opacity), max(0.04, point_opacity * 0.25)),
+        tooltip = pt_tooltips
+      ) |> jaspGraphsNg::vl_params(jaspGraphsNg::vl_select_points("jasp_select", fields = "_row_id", toggle = TRUE))
     }
 
     # Layer 5: Mean lines, mean intervals, and mean diamond markers
@@ -1132,27 +928,14 @@ RaincloudPlotsOptions <- jaspNg::jasp_options(
       mean_df <- do.call(rbind, mean_parts)
       if (isTRUE(mean_lines) && length(prim_levels) > 1L) {
         ml_col <- if (has_sec && !has_cov) make_color_enc() else jaspGraphsNg::vl_value("#222222")
-        ml_ch <- jaspGraphsNg::vl_chart(mean_df) |>
-          jaspGraphsNg::vl_mark_line(opacity = mean_lines_opacity, strokeWidth = max(0.8, mean_lines_width), clip = TRUE)
-        if (isTRUE(horizontal)) {
-          ml_ch <- ml_ch |> jaspGraphsNg::vl_encode(
-            x      = make_val_enc("mean"),
-            y      = make_pos_enc("pos", with_axis = !axis_attached),
-            order  = jaspGraphsNg::vl_q("primary_idx"),
-            detail = if (has_sec) jaspGraphsNg::vl_n("secondary") else NULL,
-            color  = ml_col
-          )
-        } else {
-          ml_ch <- ml_ch |> jaspGraphsNg::vl_encode(
-            x      = make_pos_enc("pos", with_axis = !axis_attached),
-            y      = make_val_enc("mean"),
-            order  = jaspGraphsNg::vl_q("primary_idx"),
-            detail = if (has_sec) jaspGraphsNg::vl_n("secondary") else NULL,
-            color  = ml_col
-          )
-        }
-        axis_attached <- TRUE
-        layers[[length(layers) + 1L]] <- ml_ch
+        layers[[length(layers) + 1L]] <- encode_orient(
+          jaspGraphsNg::vl_chart(mean_df) |>
+            jaspGraphsNg::vl_mark_line(opacity = mean_lines_opacity, strokeWidth = max(0.8, mean_lines_width), clip = TRUE),
+          "pos", "mean",
+          order  = jaspGraphsNg::vl_q("primary_idx"),
+          detail = if (has_sec) jaspGraphsNg::vl_n("secondary") else NULL,
+          color  = ml_col
+        )
       }
 
       iv_ok <- is.finite(mean_df$lo) & is.finite(mean_df$hi)
@@ -1160,74 +943,29 @@ RaincloudPlotsOptions <- jaspNg::jasp_options(
         iv_df <- mean_df[iv_ok, , drop = FALSE]
         iv_lw <- max(1.0, box_outline_width)
         iv_col <- if (isTRUE(use_fill_color) && !has_cov) make_color_enc() else jaspGraphsNg::vl_value("#222222")
-        if (isTRUE(horizontal)) {
-          layers[[length(layers) + 1L]] <- jaspGraphsNg::vl_chart(iv_df) |>
-            jaspGraphsNg::vl_mark_rule(strokeWidth = iv_lw, clip = TRUE) |>
-            jaspGraphsNg::vl_encode(
-              x     = make_val_enc("lo"),
-              x2    = jaspGraphsNg::vl_field("hi"),
-              y     = make_pos_enc("pos", with_axis = !axis_attached),
-              color = iv_col
-            )
-          axis_attached <- TRUE
-          if (length(iv_cap_parts) > 0L) {
-            layers[[length(layers) + 1L]] <- jaspGraphsNg::vl_chart(do.call(rbind, iv_cap_parts)) |>
-              jaspGraphsNg::vl_mark_rule(strokeWidth = iv_lw, clip = TRUE) |>
-              jaspGraphsNg::vl_encode(
-                x     = make_val_enc("val"),
-                y     = make_pos_enc("p_lo", with_axis = FALSE),
-                y2    = jaspGraphsNg::vl_field("p_hi"),
-                color = iv_col
-              )
-          }
-        } else {
-          layers[[length(layers) + 1L]] <- jaspGraphsNg::vl_chart(iv_df) |>
-            jaspGraphsNg::vl_mark_rule(strokeWidth = iv_lw, clip = TRUE) |>
-            jaspGraphsNg::vl_encode(
-              x     = make_pos_enc("pos", with_axis = !axis_attached),
-              y     = make_val_enc("lo"),
-              y2    = jaspGraphsNg::vl_field("hi"),
-              color = iv_col
-            )
-          axis_attached <- TRUE
-          if (length(iv_cap_parts) > 0L) {
-            layers[[length(layers) + 1L]] <- jaspGraphsNg::vl_chart(do.call(rbind, iv_cap_parts)) |>
-              jaspGraphsNg::vl_mark_rule(strokeWidth = iv_lw, clip = TRUE) |>
-              jaspGraphsNg::vl_encode(
-                x     = make_pos_enc("p_lo", with_axis = FALSE),
-                x2    = jaspGraphsNg::vl_field("p_hi"),
-                y     = make_val_enc("val"),
-                color = iv_col
-              )
-          }
+        layers[[length(layers) + 1L]] <- encode_orient(
+          jaspGraphsNg::vl_chart(iv_df) |> jaspGraphsNg::vl_mark_rule(strokeWidth = iv_lw, clip = TRUE),
+          "pos", "lo", val2_f = "hi", color = iv_col
+        )
+        if (length(iv_cap_parts) > 0L) {
+          layers[[length(layers) + 1L]] <- encode_orient(
+            jaspGraphsNg::vl_chart(do.call(rbind, iv_cap_parts)) |> jaspGraphsNg::vl_mark_rule(strokeWidth = iv_lw, clip = TRUE),
+            "p_lo", "val", pos2_f = "p_hi", attach_axis = FALSE, color = iv_col
+          )
         }
       }
 
       m_area <- max(36.0, min(320.0, as.numeric(mean_size)^2 * 3.5))
-      m_fill <- if (isTRUE(use_fill_color)) make_fill_enc() else jaspGraphsNg::vl_value("#111111")
-      m_tt <- list(
-        jaspGraphsNg::vl_tooltip("primary:N", title = prim_label),
-        jaspGraphsNg::vl_tooltip("mean:Q", format = ".3f", title = "Mean")
+      layers[[length(layers) + 1L]] <- encode_orient(
+        jaspGraphsNg::vl_chart(mean_df) |>
+          jaspGraphsNg::vl_mark_point(shape = "diamond", filled = TRUE, size = m_area, opacity = 1.0, clip = TRUE),
+        "pos", "mean",
+        fill    = if (isTRUE(use_fill_color)) make_fill_enc() else jaspGraphsNg::vl_value("#111111"),
+        tooltip = list(
+          jaspGraphsNg::vl_tooltip("primary:N", title = prim_label),
+          jaspGraphsNg::vl_tooltip("mean:Q", format = ".3f", title = "Mean")
+        )
       )
-      m_ch <- jaspGraphsNg::vl_chart(mean_df) |>
-        jaspGraphsNg::vl_mark_point(shape = "diamond", filled = TRUE, size = m_area, opacity = 1.0, clip = TRUE)
-      if (isTRUE(horizontal)) {
-        m_ch <- m_ch |> jaspGraphsNg::vl_encode(
-          x       = make_val_enc("mean"),
-          y       = make_pos_enc("pos", with_axis = !axis_attached),
-          fill    = m_fill,
-          tooltip = m_tt
-        )
-      } else {
-        m_ch <- m_ch |> jaspGraphsNg::vl_encode(
-          x       = make_pos_enc("pos", with_axis = !axis_attached),
-          y       = make_val_enc("mean"),
-          fill    = m_fill,
-          tooltip = m_tt
-        )
-      }
-      axis_attached <- TRUE
-      layers[[length(layers) + 1L]] <- m_ch
     }
 
     if (length(layers) == 0L) {
@@ -1288,6 +1026,35 @@ RaincloudPlotsOptions <- jaspNg::jasp_options(
     )
   }
 
+.raincloud_table_cols <- function(sec_fac, opts, include_mean = TRUE) {
+  cols <- list(jaspNg::jasp_col("primaryFactor", "Primary Factor", "string"))
+  if (nzchar(sec_fac)) cols[[length(cols) + 1L]] <- jaspNg::jasp_col("secondaryFactor", "Secondary Factor", "string")
+  cols[[length(cols) + 1L]] <- jaspNg::jasp_col("n", "N", "int")
+  if (isTRUE(opts$table_box_statistics)) {
+    cols <- c(cols, list(
+      jaspNg::jasp_col("ymin", "Lower Whisker", "number"),
+      jaspNg::jasp_col("lower", "25th Percentile", "number"),
+      jaspNg::jasp_col("middle", "Median", "number"),
+      jaspNg::jasp_col("upper", "75th Percentile", "number"),
+      jaspNg::jasp_col("ymax", "Upper Whisker", "number")
+    ))
+  }
+  if (isTRUE(include_mean) && isTRUE(opts$mean)) {
+    cols[[length(cols) + 1L]] <- jaspNg::jasp_col("mean", "Mean", "number")
+    if ((isTRUE(opts$mean_interval) || isTRUE(opts$mean_interval_custom)) &&
+        (isTRUE(opts$mean_interval_custom) || identical(opts$mean_interval_option, "ci"))) {
+      over <- if (isTRUE(opts$mean_interval_custom)) "Custom Interval" else sprintf("%g%% CI for Mean", opts$mean_ci_width * 100)
+      cols[[length(cols) + 1L]] <- jaspNg::jasp_col("lowerBound", "Lower", "number", overtitle = over)
+      cols[[length(cols) + 1L]] <- jaspNg::jasp_col("upperBound", "Upper", "number", overtitle = over)
+    } else if (isTRUE(opts$mean_interval) && identical(opts$mean_interval_option, "se")) {
+      cols[[length(cols) + 1L]] <- jaspNg::jasp_col("se", "Standard Error", "number")
+    } else if (isTRUE(opts$mean_interval) && identical(opts$mean_interval_option, "sd")) {
+      cols[[length(cols) + 1L]] <- jaspNg::jasp_col("sd", "Standard Deviation", "number")
+    }
+  }
+  cols
+}
+
 # ── Main `jasp_analysis` Entry Point ─────────────────────────────────────────
 
 #' Raincloud Plots analysis (`jaspDescriptivesNg`).
@@ -1315,19 +1082,7 @@ raincloudPlots <- jaspNg::jasp_analysis(
         title   = "Raincloud Plots"
       )
     } else if (isTRUE(opts$table)) {
-      cols <- list(jaspNg::jasp_col("primaryFactor", "Primary Factor", "string"))
-      if (nzchar(sec_fac)) cols[[length(cols) + 1L]] <- jaspNg::jasp_col("secondaryFactor", "Secondary Factor", "string")
-      cols[[length(cols) + 1L]] <- jaspNg::jasp_col("n", "N", "int")
-      if (isTRUE(opts$table_box_statistics)) {
-        cols <- c(cols, list(
-          jaspNg::jasp_col("ymin", "Lower Whisker", "number"),
-          jaspNg::jasp_col("lower", "25th Percentile", "number"),
-          jaspNg::jasp_col("middle", "Median", "number"),
-          jaspNg::jasp_col("upper", "75th Percentile", "number"),
-          jaspNg::jasp_col("ymax", "Upper Whisker", "number")
-        ))
-      }
-      report$table(id = "raincloud_stats_preview", title = "Statistics", columns = cols, rows = list())
+      report$table(id = "raincloud_stats_preview", title = "Statistics", columns = .raincloud_table_cols(sec_fac, opts, include_mean = FALSE), rows = list())
     }
     return(report)
   }
@@ -1462,35 +1217,7 @@ raincloudPlots <- jaspNg::jasp_analysis(
         custom_uppers             = eff_custom_uppers
       )
 
-      cols <- list(jaspNg::jasp_col("primaryFactor", "Primary Factor", "string"))
-      if (nzchar(sec_fac)) cols[[length(cols) + 1L]] <- jaspNg::jasp_col("secondaryFactor", "Secondary Factor", "string")
-      cols[[length(cols) + 1L]] <- jaspNg::jasp_col("n", "N", "int")
-      if (isTRUE(opts$table_box_statistics)) {
-        cols <- c(cols, list(
-          jaspNg::jasp_col("ymin", "Lower Whisker", "number"),
-          jaspNg::jasp_col("lower", "25th Percentile", "number"),
-          jaspNg::jasp_col("middle", "Median", "number"),
-          jaspNg::jasp_col("upper", "75th Percentile", "number"),
-          jaspNg::jasp_col("ymax", "Upper Whisker", "number")
-        ))
-      }
-      if (isTRUE(opts$mean)) {
-        cols[[length(cols) + 1L]] <- jaspNg::jasp_col("mean", "Mean", "number")
-      }
-      if (isTRUE(opts$mean) && (isTRUE(opts$mean_interval) || isTRUE(opts$mean_interval_custom)) &&
-          (isTRUE(opts$mean_interval_custom) || identical(opts$mean_interval_option, "ci"))) {
-        over <- if (isTRUE(opts$mean_interval_custom)) {
-          "Custom Interval"
-        } else {
-          sprintf("%g%% CI for Mean", opts$mean_ci_width * 100)
-        }
-        cols[[length(cols) + 1L]] <- jaspNg::jasp_col("lowerBound", "Lower", "number", overtitle = over)
-        cols[[length(cols) + 1L]] <- jaspNg::jasp_col("upperBound", "Upper", "number", overtitle = over)
-      } else if (isTRUE(opts$mean) && isTRUE(opts$mean_interval) && identical(opts$mean_interval_option, "se")) {
-        cols[[length(cols) + 1L]] <- jaspNg::jasp_col("se", "Standard Error", "number")
-      } else if (isTRUE(opts$mean) && isTRUE(opts$mean_interval) && identical(opts$mean_interval_option, "sd")) {
-        cols[[length(cols) + 1L]] <- jaspNg::jasp_col("sd", "Standard Deviation", "number")
-      }
+      cols <- .raincloud_table_cols(sec_fac, opts, include_mean = TRUE)
 
       fn_parts <- sprintf("N_Total = %d.", st$n_after_factor)
       if (st$n_excluded_var > 0L) {
