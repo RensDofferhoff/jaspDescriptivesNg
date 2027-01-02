@@ -347,3 +347,51 @@ test_that("Layer 6: Consolidated opt_ci, opt_proportion, jg_fft_kde extreme-scal
   jaspNg::expect_valid_document(res_hist$document)
   expect_true("plots/density/x" %in% res_hist$node_ids)
 })
+
+test_that("Batch 3A P0 visual-parity: dot plot y-padding/clean axis and uncolored multi-group violin detail", {
+  set.seed(104L)
+  ds <- data.frame(
+    x = rnorm(60L, mean = 15.0, sd = 3.0),
+    strata = factor(rep(c("West", "East"), each = 30L), levels = c("West", "East")),
+    stringsAsFactors = FALSE
+  )
+
+  # 1. Categorical and continuous dot plots: padded y-domain > max_stack, axis = NULL, horizontal short labels
+  res_dot <- jaspNg::jasp_test_run(
+    jaspDescriptivesNg::Descriptives,
+    ds,
+    list(variables = c("x", "strata"), dotPlot = TRUE)
+  )
+  jaspNg::expect_valid_document(res_dot$document)
+  for (pid in c("plots/dot/x", "plots/dot/strata")) {
+    spec <- res_dot$plot(pid)$spec
+    max_s <- max(spec$data$values$stack)
+    expect_true(is.null(spec$encoding$y$axis))
+    y_dom <- as.numeric(spec$encoding$y$scale$domain)
+    expect_equal(y_dom[1L], 0.0)
+    expect_gt(y_dom[2L], max_s)
+  }
+  spec_strata <- res_dot$plot("plots/dot/strata")$spec
+  expect_identical(as.character(spec_strata$encoding$x$sort), c("West", "East"))
+  expect_equal(spec_strata$encoding$x$axis$labelAngle, 0)
+
+  # 2. Multi-group violin boxplot without colour palette keeps per-group detail encoding
+  res_box <- jaspNg::jasp_test_run(
+    jaspDescriptivesNg::Descriptives,
+    ds,
+    list(
+      variables = c("x"),
+      splitBy = "strata",
+      boxPlot = TRUE,
+      boxPlotBoxPlot = TRUE,
+      boxPlotViolin = TRUE,
+      boxPlotColourPalette = FALSE
+    )
+  )
+  jaspNg::expect_valid_document(res_box$document)
+  b_spec <- res_box$plot("plots/box/x")$spec
+  b_marks <- vapply(b_spec$layer, function(ly) if (is.list(ly$mark)) ly$mark$type else as.character(ly$mark), character(1L))
+  area_ly <- b_spec$layer[[which(b_marks == "area")[1L]]]
+  expect_identical(area_ly$encoding$detail$field, "group")
+  expect_identical(area_ly$encoding$detail$type, "nominal")
+})

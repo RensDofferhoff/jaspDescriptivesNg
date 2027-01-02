@@ -407,16 +407,28 @@
     order_lvls <- .ordered_levels_for_col(raw_vec, levels_order = levels_order, observed_only = TRUE, sort_extra = TRUE)
     stack_pos <- as.integer(stats::ave(seq_along(vals), vals, FUN = seq_along))
     df <- data.frame(`_row_id` = rids, category = vals, stack = stack_pos, check.names = FALSE, stringsAsFactors = FALSE)
-    x_enc <- jaspGraphsNg::vl_n("category", title = label, sort = order_lvls)
+    compact_lbls <- length(order_lvls) <= 8L && max(nchar(order_lvls)) <= 14L
+    x_enc <- if (compact_lbls) {
+      jaspGraphsNg::vl_n("category", title = label, sort = order_lvls, axis = jaspGraphsNg::vl_axis(labelAngle = 0))
+    } else {
+      jaspGraphsNg::vl_n("category", title = label, sort = order_lvls)
+    }
     tt_val <- jaspGraphsNg::vl_tooltip("category:N", title = label)
   }
+  max_stack <- max(stack_pos, na.rm = TRUE)
+  y_top <- as.numeric(max_stack + max(1.5, ceiling(max_stack * 0.12)))
+  step_px <- 300.0 / y_top
+  max_diam <- max(4.0, 0.80 * step_px)
+  base_size <- min(44L, max(12L, as.integer(floor(pi * (max_diam / 2.0)^2))))
+  sel_size <- min(70L, max(base_size + 12L, as.integer(floor(base_size * 1.55))))
+
   jaspGraphsNg::vl_chart(df) |>
     jaspGraphsNg::vl_mark_circle(clip = TRUE) |>
     jaspGraphsNg::vl_encode(
       x       = x_enc,
-      y       = jaspGraphsNg::vl_q("stack", title = NULL, axis = jaspGraphsNg::vl_axis(labels = FALSE, ticks = FALSE, grid = FALSE)),
+      y       = jaspGraphsNg::vl_q("stack", title = NULL, axis = NULL, scale = jaspGraphsNg::vl_scale(domain = c(0.0, y_top))),
       opacity = jaspGraphsNg::vl_cond("jasp_select", 0.90, 0.25),
-      size    = jaspGraphsNg::vl_cond("jasp_select", 70, 44),
+      size    = jaspGraphsNg::vl_cond("jasp_select", sel_size, base_size),
       tooltip = list(jaspGraphsNg::vl_tooltip("_row_id:Q", title = "Row"), tt_val)
     ) |>
     jaspGraphsNg::vl_params(jaspGraphsNg::vl_select_points("jasp_select", fields = "_row_id", toggle = TRUE)) |>
