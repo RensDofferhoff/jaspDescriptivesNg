@@ -730,7 +730,7 @@ Descriptives <- jaspNg::jasp_analysis(
         ok <- is.finite(x1) & is.finite(x2)
         if (has_split) ok <- ok & !is.na(split_col) & nzchar(split_col)
         if (sum(ok) >= 3L) {
-          spec <- jaspGraphsNg::jg_scatter(
+          spec <- .plot_descriptives_scatter(
             x               = x1[ok],
             y               = x2[ok],
             row_ids         = rids[ok],

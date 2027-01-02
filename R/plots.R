@@ -797,3 +797,112 @@
   }
   tiles |> jaspGraphsNg::vl_properties(width = w_px, height = h_px)
 }
+
+#' Pairwise scatter plot wrapper adding nice padded domains (so no scatter point sits
+#' below rangeframe axis spines and CI ribbons aren't clipped) and Dark-mode-safe CI ribbon opacity.
+.plot_descriptives_scatter <- function(x, y,
+                                       row_ids = NULL,
+                                       groups = NULL,
+                                       group_order = NULL,
+                                       color_palette = NULL,
+                                       x_label = "X",
+                                       y_label = "Y",
+                                       group_label = "Group",
+                                       selectable = TRUE,
+                                       show_legend = TRUE,
+                                       regression = TRUE,
+                                       regression_type = "linear",
+                                       regression_ci = TRUE,
+                                       ci_level = 0.95,
+                                       plot_above = "density",
+                                       plot_right = "density",
+                                       width = 460L,
+                                       height = 340L) {
+  spec <- jaspGraphsNg::jg_scatter(
+    x               = x,
+    y               = y,
+    row_ids         = row_ids,
+    groups          = groups,
+    group_order     = group_order,
+    color_palette   = color_palette,
+    x_label         = x_label,
+    y_label         = y_label,
+    group_label     = group_label,
+    selectable      = selectable,
+    show_legend     = show_legend,
+    regression      = regression,
+    regression_type = regression_type,
+    regression_ci   = regression_ci,
+    ci_level        = ci_level,
+    plot_above      = plot_above,
+    plot_right      = plot_right,
+    width           = width,
+    height          = height
+  )
+
+  xv <- as.numeric(x)
+  yv <- as.numeric(y)
+  ok <- is.finite(xv) & is.finite(yv)
+  if (!is.null(groups)) ok <- ok & !is.na(groups)
+  xc <- xv[ok]
+  yc <- yv[ok]
+  if (length(xc) < 2L) return(spec)
+
+  # Collect finite CI ribbon bounds from the generated area layer (if present)
+  ci_lo_vals <- numeric(0)
+  ci_hi_vals <- numeric(0)
+  collect_ci <- function(node) {
+    if (!is.list(node)) return(invisible(NULL))
+    if (is.list(node$mark) && identical(node$mark$type, "area") &&
+        is.list(node$encoding) && identical(node$encoding$y$field, "lo") &&
+        identical(node$encoding$y2$field, "hi") &&
+        is.list(node$data) && is.data.frame(node$data$values)) {
+      df_ci <- node$data$values
+      if ("lo" %in% names(df_ci)) ci_lo_vals <<- c(ci_lo_vals, as.numeric(df_ci$lo))
+      if ("hi" %in% names(df_ci)) ci_hi_vals <<- c(ci_hi_vals, as.numeric(df_ci$hi))
+    }
+    if (is.list(node$layer)) lapply(node$layer, collect_ci)
+    if (is.list(node$vconcat)) lapply(node$vconcat, collect_ci)
+    if (is.list(node$hconcat)) lapply(node$hconcat, collect_ci)
+    invisible(NULL)
+  }
+  collect_ci(spec)
+
+  x_min <- min(xc); x_max <- max(xc)
+  y_min_pt <- min(yc); y_max_pt <- max(yc)
+  y_span_pt <- max(y_max_pt - y_min_pt, 1e-6)
+  y_lo_all <- y_min_pt
+  y_hi_all <- y_max_pt
+  ci_lo_fin <- ci_lo_vals[is.finite(ci_lo_vals)]
+  ci_hi_fin <- ci_hi_vals[is.finite(ci_hi_vals)]
+  if (length(ci_lo_fin) > 0L) y_lo_all <- min(y_lo_all, max(y_min_pt - 0.5 * y_span_pt, min(ci_lo_fin)))
+  if (length(ci_hi_fin) > 0L) y_hi_all <- max(y_hi_all, min(y_max_pt + 0.5 * y_span_pt, max(ci_hi_fin)))
+
+  x_pad <- max((x_max - x_min) * 0.05, 1e-6)
+  y_pad <- max((y_hi_all - y_lo_all) * 0.05, 1e-6)
+  x_sc <- jaspGraphsNg::vl_scale(domain = c(x_min - x_pad, x_max + x_pad), zero = FALSE, nice = TRUE)
+  y_sc <- jaspGraphsNg::vl_scale(domain = c(y_lo_all - y_pad, y_hi_all + y_pad), zero = FALSE, nice = TRUE)
+
+  patch_node <- function(node) {
+    if (!is.list(node)) return(node)
+    if (is.list(node$encoding)) {
+      xf <- node$encoding$x$field
+      yf <- node$encoding$y$field
+      if (!is.null(xf) && xf %in% c("x", "v", "b0")) {
+        node$encoding$x$scale <- x_sc
+      }
+      if (!is.null(yf) && yf %in% c("y", "lo", "v", "b0")) {
+        node$encoding$y$scale <- y_sc
+      }
+      if (is.list(node$mark) && identical(node$mark$type, "area") &&
+          identical(yf, "lo") && identical(node$encoding$y2$field, "hi")) {
+        node$mark$opacity <- 0.30
+      }
+    }
+    if (is.list(node$layer)) node$layer <- lapply(node$layer, patch_node)
+    if (is.list(node$vconcat)) node$vconcat <- lapply(node$vconcat, patch_node)
+    if (is.list(node$hconcat)) node$hconcat <- lapply(node$hconcat, patch_node)
+    node
+  }
+  patch_node(spec)
+}

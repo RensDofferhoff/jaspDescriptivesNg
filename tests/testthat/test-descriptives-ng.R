@@ -467,3 +467,42 @@ test_that("P1 visual-parity regression: heatmap viridis/colorblind contrast, dua
   expect_equal(as.numeric(x_ax$values), c(-100, -50, 0, 50, 100))
   expect_identical(x_ax$labelExpr, "abs(datum.value)")
 })
+
+test_that("Wave 7: smooth scatter plot pads nice y-domain and raises CI ribbon opacity for Dark mode", {
+  set.seed(714L)
+  x_a <- seq(210, 267, length.out = 25L)
+  y_a <- 28 - 0.015 * (x_a - 250)^2 + stats::rnorm(25L, 0, 2)
+  y_a[3L] <- 9.4
+  x_z <- seq(240, 300, length.out = 25L)
+  y_z <- 22 + 0.05 * (x_z - 240) + stats::rnorm(25L, 0, 2)
+  df <- data.frame(
+    x = c(x_a, x_z),
+    y = c(y_a, y_z),
+    arm = factor(c(rep("Alpha", 25L), rep("Zebra", 25L)), levels = c("Zebra", "Alpha"))
+  )
+  res <- jaspNg::jasp_test_run(
+    jaspDescriptivesNg::Descriptives, df,
+    list(
+      variables = c("x", "y"),
+      splitBy = "arm",
+      scatterPlot = TRUE,
+      scatterPlotRegressionLine = TRUE,
+      scatterPlotRegressionLineType = "smooth",
+      scatterPlotRegressionLineCi = TRUE,
+      scatterPlotGraphTypeAbove = "histogram",
+      scatterPlotGraphTypeRight = "none",
+      scatterPlotLegend = FALSE
+    )
+  )
+  jaspNg::expect_valid_document(res$document)
+  spec <- res$plot("plots/scatter/x_y")$spec
+  top_x_sc <- spec$vconcat[[1L]]$encoding$x$scale
+  ribbon <- spec$vconcat[[2L]]$layer[[1L]]
+  pts <- spec$vconcat[[2L]]$layer[[2L]]
+  expect_equal(top_x_sc$domain, pts$encoding$x$scale$domain)
+  expect_true(isTRUE(top_x_sc$nice))
+  expect_true(isTRUE(pts$encoding$y$scale$nice))
+  expect_lt(pts$encoding$y$scale$domain[1L], 9.4)
+  expect_identical(ribbon$mark$type, "area")
+  expect_gte(as.numeric(ribbon$mark$opacity), 0.28)
+})
