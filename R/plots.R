@@ -364,19 +364,81 @@
     tbl <- table(vals)
   }
   cnts <- as.numeric(tbl)
+  cats <- names(tbl)
   tot <- sum(cnts)
   if (!is.finite(tot) || tot <= 0) return(NULL)
 
-  jaspGraphsNg::jg_pareto(
-    categories     = names(tbl),
-    counts         = cnts,
-    category_label = label,
-    count_label    = "Counts",
-    cum_label      = "Cumulative %",
-    show_rule_80   = isTRUE(show_rule),
-    width          = 480L,
-    height         = 320L
+  ord <- order(cnts, decreasing = TRUE)
+  cats <- cats[ord]
+  cnts <- cnts[ord]
+  cum_pct <- 100.0 * cumsum(cnts) / tot
+
+  df <- data.frame(
+    category = cats,
+    count    = cnts,
+    cum_pct  = cum_pct,
+    rank     = seq_along(cats) - 1L,
+    stringsAsFactors = FALSE
   )
+
+  x_ax <- if (isTRUE(tilt_labels)) jaspGraphsNg::vl_axis(labelAngle = -45) else jaspGraphsNg::vl_axis()
+  x_enc <- jaspGraphsNg::vl_n("category", title = label, sort = cats, axis = x_ax)
+  y_cnt_enc <- jaspGraphsNg::vl_q(
+    "count", title = "Counts",
+    scale = jaspGraphsNg::vl_scale(domain = c(0, tot), nice = FALSE),
+    axis  = jaspGraphsNg::vl_axis(orient = "left")
+  )
+  y_pct_enc <- jaspGraphsNg::vl_q(
+    "cum_pct", title = "Percentage (%)",
+    scale = jaspGraphsNg::vl_scale(domain = c(0, 100), nice = FALSE),
+    axis  = jaspGraphsNg::vl_axis(orient = "right", grid = FALSE, values = c(0, 20, 40, 60, 80, 100))
+  )
+
+  bars <- jaspGraphsNg::vl_chart(df) |>
+    jaspGraphsNg::vl_mark_bar(color = "#999999", opacity = 0.65, strokeWidth = 0.8, clip = TRUE) |>
+    jaspGraphsNg::vl_encode(
+      x = x_enc,
+      y = y_cnt_enc,
+      tooltip = list(
+        jaspGraphsNg::vl_tooltip("category:N", title = label),
+        jaspGraphsNg::vl_tooltip("count:Q", title = "Counts"),
+        jaspGraphsNg::vl_tooltip("cum_pct:Q", title = "Cumulative %", format = ".1f")
+      )
+    )
+
+  right_layers <- list()
+  if (isTRUE(show_rule)) {
+    rule_pct <- max(0.0, min(100.0, as.numeric(rule_ci)[1L] * 100.0))
+    right_layers[[length(right_layers) + 1L]] <- jaspGraphsNg::vl_chart(data.frame(cum_pct = rule_pct)) |>
+      jaspGraphsNg::vl_mark_rule(color = "#D55E00", strokeDash = c(5L, 4L), opacity = 0.75, strokeWidth = 1.4, clip = TRUE) |>
+      jaspGraphsNg::vl_encode(y = y_pct_enc)
+  }
+  right_layers[[length(right_layers) + 1L]] <- jaspGraphsNg::vl_chart(df) |>
+    jaspGraphsNg::vl_mark_line(color = "#D55E00", strokeWidth = 2.0, clip = TRUE) |>
+    jaspGraphsNg::vl_encode(
+      x = x_enc,
+      y = y_pct_enc,
+      order = jaspGraphsNg::vl_q("rank"),
+      tooltip = list(
+        jaspGraphsNg::vl_tooltip("category:N", title = label),
+        jaspGraphsNg::vl_tooltip("cum_pct:Q", title = "Cumulative %", format = ".1f")
+      )
+    )
+  right_layers[[length(right_layers) + 1L]] <- jaspGraphsNg::vl_chart(df) |>
+    jaspGraphsNg::vl_mark_point(filled = TRUE, color = "#D55E00", size = 55, clip = FALSE) |>
+    jaspGraphsNg::vl_encode(
+      x = x_enc,
+      y = y_pct_enc,
+      tooltip = list(
+        jaspGraphsNg::vl_tooltip("category:N", title = label),
+        jaspGraphsNg::vl_tooltip("count:Q", title = "Counts"),
+        jaspGraphsNg::vl_tooltip("cum_pct:Q", title = "Cumulative %", format = ".1f")
+      )
+    )
+
+  jaspGraphsNg::vl_layer(bars, do.call(jaspGraphsNg::vl_layer, right_layers)) |>
+    jaspGraphsNg::vl_resolve_scale(y = "independent") |>
+    jaspGraphsNg::vl_properties(width = 480L, height = 320L)
 }
 
 .plot_dot <- function(raw_vec, label, is_numeric_var = TRUE, row_ids = NULL, levels_order = NULL) {
@@ -449,7 +511,8 @@
     }
     all_lvls <- c(all_lvls, setdiff(lvls_i, all_lvls))
   }
-  if (length(all_lvls) < 2L) return(NULL)
+  n_lvls <- length(all_lvls)
+  if (n_lvls < 2L) return(NULL)
 
   valid_items <- character(0)
   pct_rows <- list()
@@ -466,20 +529,95 @@
   }
   if (length(valid_items) == 0L) return(NULL)
 
-  pct_mat <- do.call(rbind, pct_rows)
-  jaspGraphsNg::jg_likert(
-    items          = valid_items,
-    categories     = all_lvls,
-    percentages    = pct_mat,
-    item_order     = valid_items,
-    category_order = all_lvls,
-    color_palette  = color_palette,
-    show_labels    = TRUE,
-    x_label        = "Percentage",
-    y_label        = "",
-    width          = 520L,
-    height         = NULL
-  )
+  has_center <- (n_lvls %% 2L) == 1L
+  mid_idx <- (n_lvls %/% 2L) + 1L
+  neg_idx <- seq_len(n_lvls %/% 2L)
+  pos_idx <- if (has_center) seq.int(mid_idx + 1L, n_lvls) else seq.int(mid_idx, n_lvls)
+
+  bar_parts <- list()
+  left_parts <- list()
+  center_parts <- list()
+  right_parts <- list()
+
+  for (r_i in seq_along(valid_items)) {
+    it <- valid_items[r_i]
+    pcts <- pct_rows[[r_i]]
+    c_half <- if (has_center) 0.5 * pcts[mid_idx] else 0.0
+    neg_sum <- sum(pcts[neg_idx])
+    pos_sum <- sum(pcts[pos_idx])
+    cursor <- -(neg_sum + c_half)
+    for (c_i in seq_len(n_lvls)) {
+      w <- pcts[c_i]
+      x0 <- cursor
+      x1 <- cursor + w
+      cursor <- x1
+      bar_parts[[length(bar_parts) + 1L]] <- data.frame(
+        item = it, category = all_lvls[c_i], order = c_i - 1L,
+        pct = w, x0 = x0, x1 = x1, stringsAsFactors = FALSE
+      )
+    }
+    left_parts[[length(left_parts) + 1L]] <- data.frame(item = it, x = -104.0, label = sprintf("%.0f%%", round(neg_sum)), stringsAsFactors = FALSE)
+    right_parts[[length(right_parts) + 1L]] <- data.frame(item = it, x = 104.0, label = sprintf("%.0f%%", round(pos_sum)), stringsAsFactors = FALSE)
+    if (has_center) {
+      center_parts[[length(center_parts) + 1L]] <- data.frame(item = it, x = 0.0, label = sprintf("%.0f%%", round(pcts[mid_idx])), stringsAsFactors = FALSE)
+    }
+  }
+
+  fsize <- switch(tolower(trimws(as.character(font_size_opt %||% "normal"))), small = 10L, large = 13L, 11L)
+  h_px <- max(180L, as.integer(48L * length(valid_items) + 80L))
+  x_sc <- jaspGraphsNg::vl_scale(domain = c(-120, 120), nice = FALSE)
+  x_ax <- jaspGraphsNg::vl_axis(values = c(-100, -50, 0, 50, 100), labelExpr = "abs(datum.value)")
+  x_bar_enc <- jaspGraphsNg::vl_q("x0", title = "Percentage", scale = x_sc, axis = x_ax)
+  x_pt_enc  <- jaspGraphsNg::vl_q("x", title = "Percentage", scale = x_sc, axis = x_ax)
+  y_enc     <- jaspGraphsNg::vl_n("item", title = "", sort = valid_items)
+  c_scale   <- jaspGraphsNg::jg_discrete_color_scale(all_lvls, palette_name = color_palette %||% "ggplot2")
+
+  # Layer 0: dashed zero reference line BEHIND opaque bars so it never collides with center % label
+  zero_l <- jaspGraphsNg::vl_chart(data.frame(x = 0.0)) |>
+    jaspGraphsNg::vl_mark_rule(strokeDash = c(4L, 4L), opacity = 0.65, clip = TRUE) |>
+    jaspGraphsNg::vl_encode(x = x_pt_enc)
+
+  bars_l <- jaspGraphsNg::vl_chart(do.call(rbind, bar_parts)) |>
+    jaspGraphsNg::vl_mark_bar(opacity = 1.0, strokeWidth = 0.6, clip = TRUE) |>
+    jaspGraphsNg::vl_encode(
+      x = x_bar_enc,
+      x2 = jaspGraphsNg::vl_field("x1"),
+      y = y_enc,
+      color = jaspGraphsNg::vl_n(
+        "category", title = NULL, sort = all_lvls, scale = c_scale,
+        legend = jaspGraphsNg::vl_legend(orient = "bottom")
+      ),
+      order = jaspGraphsNg::vl_q("order"),
+      tooltip = list(
+        jaspGraphsNg::vl_tooltip("item:N", title = "Item"),
+        jaspGraphsNg::vl_tooltip("category:N", title = "Response"),
+        jaspGraphsNg::vl_tooltip("pct:Q", title = "Percentage", format = ".1f")
+      )
+    )
+
+  left_l <- jaspGraphsNg::vl_chart(do.call(rbind, left_parts)) |>
+    jaspGraphsNg::vl_mark_text(align = "right", fontSize = fsize, clip = TRUE) |>
+    jaspGraphsNg::vl_encode(x = x_pt_enc, y = y_enc, text = jaspGraphsNg::vl_text("label"))
+  right_l <- jaspGraphsNg::vl_chart(do.call(rbind, right_parts)) |>
+    jaspGraphsNg::vl_mark_text(align = "left", fontSize = fsize, clip = TRUE) |>
+    jaspGraphsNg::vl_encode(x = x_pt_enc, y = y_enc, text = jaspGraphsNg::vl_text("label"))
+
+  layers <- list(zero_l, bars_l, left_l, right_l)
+  if (length(center_parts) > 0L) {
+    layers[[length(layers) + 1L]] <- jaspGraphsNg::vl_chart(do.call(rbind, center_parts)) |>
+      jaspGraphsNg::vl_mark_text(align = "center", fontSize = fsize, fontWeight = "bold", clip = TRUE) |>
+      jaspGraphsNg::vl_encode(x = x_pt_enc, y = y_enc, text = jaspGraphsNg::vl_text("label"))
+  }
+
+  do.call(jaspGraphsNg::vl_layer, layers) |>
+    jaspGraphsNg::vl_properties(width = 520L, height = h_px)
+}
+
+.heatmap_color_scheme <- function(color_palette) {
+  p <- tolower(trimws(as.character(color_palette %||% "colorblind")[1L]))
+  if (identical(p, "viridis")) return("viridis")
+  if (p %in% c("gray", "grey")) return("greys")
+  "blues"
 }
 
 .plot_heatmap <- function(raw_vec, horiz_vec, vert_vec, val_label, h_label, v_label,
@@ -538,6 +676,61 @@
       }
     }
     if (!has_any) return(NULL)
+    scheme <- .heatmap_color_scheme(color_palette)
+    if (isTRUE(display_value) && identical(scheme, "viridis")) {
+      # Viridis runs dark purple (low) -> bright yellow (high), requiring inverted adaptive contrast.
+      fin_vals <- mat[is.finite(mat)]
+      vmin <- if (length(fin_vals) > 0L) min(fin_vals) else 0
+      vmax <- if (length(fin_vals) > 0L) max(fin_vals) else 1
+      span <- if (vmax > vmin) (vmax - vmin) else 1
+      fmt_str <- if (identical(stat, "length")) "%.0f" else "%.2f"
+      v_rows <- list()
+      for (ri in seq_along(vlvls)) {
+        for (ci in seq_along(hlvls)) {
+          vv <- mat[ri, ci]
+          if (!is.finite(vv)) next
+          t_norm <- (vv - vmin) / span
+          v_rows[[length(v_rows) + 1L]] <- data.frame(
+            row = vlvls[ri], col = hlvls[ci], value = vv, plot_val = vv,
+            text = sprintf(fmt_str, vv),
+            text_color = if (t_norm >= 0.62) "#0f172a" else "#ffffff",
+            stringsAsFactors = FALSE
+          )
+        }
+      }
+      vdf <- do.call(rbind, v_rows)
+      x_enc_v <- jaspGraphsNg::vl_n("col", title = h_label, sort = hlvls)
+      y_enc_v <- jaspGraphsNg::vl_n("row", title = v_label, sort = vlvls)
+      tiles_v <- jaspGraphsNg::vl_chart(vdf) |>
+        jaspGraphsNg::vl_mark_rect() |>
+        jaspGraphsNg::vl_encode(
+          x = x_enc_v,
+          y = y_enc_v,
+          color = jaspGraphsNg::vl_q(
+            "plot_val", title = val_label,
+            scale = jaspGraphsNg::vl_scale(scheme = "viridis"),
+            legend = if (isTRUE(show_legend)) jaspGraphsNg::vl_legend(title = val_label) else NULL
+          ),
+          tooltip = list(
+            jaspGraphsNg::vl_tooltip("row:N", title = v_label),
+            jaspGraphsNg::vl_tooltip("col:N", title = h_label),
+            jaspGraphsNg::vl_tooltip("value:Q", title = val_label, format = if (identical(stat, "length")) ".0f" else ".2f")
+          )
+        )
+      txt_v <- jaspGraphsNg::vl_chart(vdf) |>
+        jaspGraphsNg::vl_mark_text(baseline = "middle", fontSize = fsize) |>
+        jaspGraphsNg::vl_encode(
+          x = x_enc_v,
+          y = y_enc_v,
+          text = jaspGraphsNg::vl_text("text"),
+          color = jaspGraphsNg::vl_field("text_color", type = "nominal", scale = NULL, legend = NULL)
+        )
+      return(
+        jaspGraphsNg::vl_layer(list(tiles_v, txt_v)) |>
+          jaspGraphsNg::vl_resolve_scale(color = "independent") |>
+          jaspGraphsNg::vl_properties(width = w_px, height = h_px)
+      )
+    }
     return(
       jaspGraphsNg::jg_heatmap(
         row_labels      = vlvls,
@@ -548,7 +741,7 @@
         y_label         = v_label,
         annotate        = isTRUE(display_value),
         value_format    = if (identical(stat, "length")) ".0f" else ".2f",
-        color_scheme    = jaspGraphsNg::jg_resolve_continuous_scheme(color_palette),
+        color_scheme    = scheme,
         domain_mid      = NULL,
         auto_text_color = TRUE,
         font_size       = fsize,

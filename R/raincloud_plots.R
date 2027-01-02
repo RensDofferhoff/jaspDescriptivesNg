@@ -511,7 +511,7 @@ RaincloudPlotsOptions <- jaspNg::jasp_options(
       err_custom_sides <- isTRUE(custom_sides_flag)
     }
 
-    eff_show_box <- isTRUE(show_box) && !(isTRUE(mean_interval) || isTRUE(mean_interval_custom))
+    eff_show_box <- isTRUE(show_box)
     intervals_map <- list()
     custom_interval_ok <- FALSE
     if (isTRUE(show_mean) && isTRUE(mean_interval_custom)) {

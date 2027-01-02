@@ -395,3 +395,75 @@ test_that("Batch 3A P0 visual-parity: dot plot y-padding/clean axis and uncolore
   expect_identical(area_ly$encoding$detail$field, "group")
   expect_identical(area_ly$encoding$detail$type, "nominal")
 })
+
+test_that("P1 visual-parity regression: heatmap viridis/colorblind contrast, dual-axis Pareto, and Likert zero-rule/abs-ticks", {
+  df <- data.frame(
+    val   = c(0.0, 0.25, 0.85, 1.0),
+    row_c = factor(c("R1", "R1", "R2", "R2"), levels = c("R1", "R2")),
+    col_c = factor(c("C1", "C2", "C1", "C2"), levels = c("C1", "C2")),
+    cat   = factor(c("A", "A", "B", "C"), levels = c("A", "B", "C")),
+    lik   = ordered(c("1", "2", "3", "2"), levels = c("1", "2", "3")),
+    stringsAsFactors = FALSE
+  )
+
+  # 1. Heatmap: colorblind -> blues scheme; viridis -> inverted dark/bright adaptive label contrast
+  r_cb <- jaspNg::jasp_test_run(
+    jaspDescriptivesNg::Descriptives, df,
+    list(
+      variables = "val", heatmapPlot = TRUE,
+      heatmapHorizontalAxis = "col_c", heatmapVerticalAxis = "row_c",
+      heatmapDisplayValue = TRUE, colorPalette = "colorblind"
+    )
+  )
+  cb_json <- jaspNg::jasp_to_json(r_cb$plot("plots/heatmap/val")$spec)
+  expect_true(grepl('"scheme":"blues"', gsub("\\s+", "", cb_json), fixed = TRUE))
+
+  r_vir <- jaspNg::jasp_test_run(
+    jaspDescriptivesNg::Descriptives, df,
+    list(
+      variables = "val", heatmapPlot = TRUE,
+      heatmapHorizontalAxis = "col_c", heatmapVerticalAxis = "row_c",
+      heatmapDisplayValue = TRUE, colorPalette = "viridis"
+    )
+  )
+  vir_spec <- r_vir$plot("plots/heatmap/val")$spec
+  expect_identical(vir_spec$resolve$scale$color, "independent")
+  text_ly <- vir_spec$layer[[2L]]
+  rows_v <- text_ly$data$values
+  by_val <- stats::setNames(as.character(rows_v$text_color), sprintf("%.2f", as.numeric(rows_v$val)))
+  expect_identical(unname(by_val[["0.00"]]), "#ffffff")
+  expect_identical(unname(by_val[["0.25"]]), "#ffffff")
+  expect_identical(unname(by_val[["0.85"]]), "#0f172a")
+  expect_identical(unname(by_val[["1.00"]]), "#0f172a")
+
+  # 2. Pareto: dual independent y-axes (Counts + Percentage (%) right axis) + clip=FALSE on points
+  r_par <- jaspNg::jasp_test_run(
+    jaspDescriptivesNg::Descriptives, df,
+    list(variables = "cat", paretoPlot = TRUE, paretoPlotRule = TRUE, paretoPlotRuleCi = 80)
+  )
+  par_spec <- r_par$plot("plots/pareto/cat")$spec
+  expect_identical(par_spec$resolve$scale$y, "independent")
+  par_json <- jaspNg::jasp_to_json(par_spec)
+  expect_true(grepl('"Counts"', par_json, fixed = TRUE))
+  expect_true(grepl('"Percentage (%)"', par_json, fixed = TRUE))
+  expect_true(grepl('"right"', par_json, fixed = TRUE))
+  flat_par <- unlist(lapply(par_spec$layer, function(ly) if (!is.null(ly$layer)) ly$layer else list(ly)), recursive = FALSE)
+  pt_lys <- Filter(function(ly) identical(if (is.list(ly$mark)) ly$mark$type else ly$mark, "point"), flat_par)
+  expect_gte(length(pt_lys), 1L)
+  expect_identical(pt_lys[[1L]]$mark$clip, FALSE)
+
+  # 3. Likert: zero rule is Layer 1 behind opaque bars with symmetric positive abs() ticks
+  r_lik <- jaspNg::jasp_test_run(
+    jaspDescriptivesNg::Descriptives, df,
+    list(variables = "lik", likertPlot = TRUE, likertPlotAssumeVariablesSameLevel = TRUE)
+  )
+  lik_spec <- r_lik$plot("plots/likert")$spec
+  first_mark <- if (is.list(lik_spec$layer[[1L]]$mark)) lik_spec$layer[[1L]]$mark$type else lik_spec$layer[[1L]]$mark
+  expect_identical(first_mark, "rule")
+  bar_lys <- Filter(function(ly) identical(if (is.list(ly$mark)) ly$mark$type else ly$mark, "bar"), lik_spec$layer)
+  expect_gte(length(bar_lys), 1L)
+  expect_equal(as.numeric(bar_lys[[1L]]$mark$opacity), 1.0)
+  x_ax <- bar_lys[[1L]]$encoding$x$axis
+  expect_equal(as.numeric(x_ax$values), c(-100, -50, 0, 50, 100))
+  expect_identical(x_ax$labelExpr, "abs(datum.value)")
+})

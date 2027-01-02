@@ -805,8 +805,11 @@ test_that("Exhaustive VL6 branch coverage across debug.csv, flipped Plot Builder
   collect("rc_cat_cov", jaspNg::jasp_test_run(
     jaspDescriptivesNg::raincloudPlots, ds,
     list(dependentVariables = c("contNormal"), primaryFactor = "facGender", covariate = "facFive",
-         mean = TRUE, meanInterval = TRUE, meanIntervalOption = "sd", horizontal = TRUE)
+         showBox = TRUE, mean = TRUE, meanInterval = TRUE, meanIntervalOption = "sd", horizontal = TRUE)
   ))
+  rc_cov_spec <- extra_specs[[length(extra_specs)]]$spec
+  rc_cov_marks <- vapply(rc_cov_spec$layer, function(ly) if (is.list(ly$mark)) ly$mark$type else as.character(ly$mark), character(1L))
+  expect_true("rect" %in% rc_cov_marks)
 
   # Time Series: histogram marginal, linear lag, whiteNoise ACF, extreme-scale 1e100
   r_ts_big <- jaspNg::jasp_test_run(
